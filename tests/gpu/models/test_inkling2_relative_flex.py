@@ -3,8 +3,9 @@
 batch whose rows outrun the sliding window and the relative extent and one of which is left-padded, at 48 and at 300
 tokens; a packed row of three documents scores each document as that document alone, in its logits and its gradients;
 the tiny Inkling-2-Mini, whose looped layers run three times, does both at 48 tokens;
-one Inkling-2-Small attention call at 8,192 tokens runs forward and backward faster and in less memory than eager; and
-at 2,048 tokens its bf16 gradients are no further from the fp64 eager attention's than the bf16 eager attention's."""
+one Inkling-2-Small attention call at 8,192 tokens runs forward and backward faster and in less memory than eager; at
+2,048 tokens its bf16 gradients are no further from the fp64 eager attention's than the bf16 eager attention's; and a
+batch of whole-tile rows at Inkling-2-Mini's shape, run as its rows end to end, gives each row's result to the bit."""
 
 import time
 
@@ -187,6 +188,54 @@ def check_speed_and_memory() -> None:
     assert times["flex"][1] < times["eager"][1], "flex peaks above eager"
 
 
+def check_a_batch_is_its_rows_to_the_bit(window: int | None) -> None:
+    """Four rows of 1,024 tokens at Inkling-2-Mini's shape (24 query and 8 KV heads of 128, relative extent 1024): the
+    batch on one call over its rows end to end against each row on a call of its own, outputs and every gradient. Whole
+    tiles keep every row's blocks, so the two match bit for bit."""
+    batch, heads, kv_heads, head_dim, extent, length = 4, 24, 8, 128, 1024, 1024
+    generator = torch.Generator(device=DEV).manual_seed(5)
+
+    def tensor(*shape, scale=1.0):
+        return torch.randn(*shape, device=DEV, dtype=torch.bfloat16, generator=generator) * scale
+
+    inputs = (
+        tensor(batch, heads, length, head_dim),
+        tensor(batch, kv_heads, length, head_dim),
+        tensor(batch, kv_heads, length, head_dim),
+        tensor(batch, length, heads, extent, scale=0.5),  # the relative-logits patch's layout, viewed transposed
+        tensor(batch, heads, length, 1),
+    )
+    probe = tensor(batch, length, heads, head_dim)
+    layer = _Layer()
+    layer.num_key_value_groups = heads // kv_heads
+
+    def run(rows: slice):
+        leaves = [t[rows].clone().requires_grad_() for t in inputs]
+        q, k, v, rel, sinks = leaves
+        out, _ = inkling2_relative_flex_attention(
+            layer, q, k, v, None, head_dim**-0.5, sliding_window=window, position_bias=rel.transpose(1, 2), sinks=sinks
+        )
+        (out.float() * probe[rows].float()).sum().backward()
+        return [out.detach()] + [leaf.grad for leaf in leaves]
+
+    batched = run(slice(None))
+    per_row = [run(slice(row, row + 1)) for row in range(batch)]
+    names = ("out", "d_query", "d_key", "d_value", "d_relative", "d_sinks")
+    for index, name in enumerate(names):
+        rows = torch.cat([result[index] for result in per_row])
+        assert torch.equal(batched[index], rows), (
+            f"window={window} {name}: {int((batched[index] != rows).sum())} differ"
+        )
+    milliseconds = {
+        "end to end": _time_and_peak(lambda: run(slice(None)))[0],
+        "row by row": _time_and_peak(lambda: [run(slice(row, row + 1)) for row in range(batch)])[0],
+    }
+    log(
+        f"  {batch} rows of {length:,} tokens, window={window}, fwd+bwd: end to end {milliseconds['end to end']:.1f} ms, "
+        f"row by row {milliseconds['row by row']:.1f} ms"
+    )
+
+
 def check_bf16_against_fp64() -> None:
     """One full-attention call at Inkling-2-Small's head shape (48 query and 8 KV heads of 128, relative extent 1024),
     2,048 tokens. The bf16 kernel call takes ``_KERNEL_OPTIONS``, which the fp32 tiny model does not reach."""
@@ -243,6 +292,8 @@ def run(ctx) -> dict:
     )
     record_check(checks, "speed_and_memory", check_speed_and_memory)
     record_check(checks, "bf16_against_fp64", check_bf16_against_fp64)
+    record_check(checks, "a_sliding_batch_is_its_rows_to_the_bit", lambda: check_a_batch_is_its_rows_to_the_bit(1024))
+    record_check(checks, "a_full_batch_is_its_rows_to_the_bit", lambda: check_a_batch_is_its_rows_to_the_bit(None))
     return {"checks": checks}
 
 
