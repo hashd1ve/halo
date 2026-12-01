@@ -19,6 +19,7 @@ from halo.kernels.fused_glu import (
     gptoss_glu_eager,
     silu_mul_eager,
     silu_then_clamp_mul_eager,
+    softcapped_silu_mul_eager,
 )
 from tests.common.harness import gpu_test_main, record_check
 from tests.common.numerics import max_abs_rel_err
@@ -99,6 +100,42 @@ def test_packed_clamped_glu_is_bit_identical_to_the_separate_halves(combine, dty
         separate_out.backward(grad)
         assert torch.equal(packed_out, separate_out)
         assert torch.equal(packed_in.grad, torch.cat([gate.grad, up.grad], dim=-1))
+
+
+# Inkling 2's caps; the inputs saturate each half past its own cap, so swapped caps or a stride off by ``M`` show.
+GATE_CAP, UP_CAP = 4.0, 25.0
+SOFTCAPPED = GluCombine.softcapped_silu(GATE_CAP, UP_CAP)
+SOFTCAPPED_WIDTHS = (1152, 2304, 5)  # Inkling-2-Mini's and -Small's expert widths, and one off every tile
+
+
+def _bit_mismatch(got: torch.Tensor, want: torch.Tensor) -> str:
+    differ = got != want
+    worst = (got.float() - want.float()).abs().max().item() if differ.any() else 0.0
+    return f"{int(differ.sum())} of {got.numel()} elements differ, max abs {worst:.3e}"
+
+
+def test_softcapped_glu_is_bit_identical_to_eager(dtype, width):
+    """The kernel replays the eager module's graph op for op, so forward and gradient match it to the bit, packed and on
+    the strided halves."""
+    generator = torch.Generator(device="cuda").manual_seed(width)
+    for n in (1, 333, 4099):
+        base = torch.randn(n, 2 * width, generator=generator, device="cuda")
+        base[:, :width] *= 12
+        base[:, width:] *= 60
+        base = base.to(dtype)
+        grad = torch.randn(n, width, generator=generator, device="cuda").to(dtype)
+        reference = base.clone().requires_grad_(True)
+        expected = softcapped_silu_mul_eager(*reference.chunk(2, dim=-1), GATE_CAP, UP_CAP)
+        expected.backward(grad)
+        for form, call in (("packed", SOFTCAPPED.packed), ("halves", lambda gu: SOFTCAPPED(*gu.chunk(2, dim=-1)))):
+            gate_up = base.clone().requires_grad_(True)
+            out = call(gate_up)
+            out.backward(grad)
+            assert out.shape == (n, width)
+            assert torch.equal(out, expected), f"{form} n={n} forward: {_bit_mismatch(out, expected)}"
+            assert torch.equal(gate_up.grad, reference.grad), (
+                f"{form} n={n} gradient: {_bit_mismatch(gate_up.grad, reference.grad)}"
+            )
 
 
 def test_packed_glu_keeps_leading_dims():
@@ -236,6 +273,7 @@ def test_the_switch_runs_every_combine_eagerly_on_cuda():
         GluCombine.clamped_silu(LIMIT): clamped_silu_mul_eager(gate, up, LIMIT),
         GluCombine.clamped_silu(LIMIT, clamp_activated=True): silu_then_clamp_mul_eager(gate, up, LIMIT),
         GluCombine.gptoss(ALPHA, LIMIT): gptoss_glu_eager(gate, up, ALPHA, LIMIT),
+        SOFTCAPPED: softcapped_silu_mul_eager(gate, up, GATE_CAP, UP_CAP),
     }
     assert {combine.name for combine in eager_forms} == {
         "silu",
@@ -243,6 +281,7 @@ def test_the_switch_runs_every_combine_eagerly_on_cuda():
         "clamped_silu",
         "silu_then_clamp",
         "gptoss",
+        "softcapped_silu",
     }
 
     def no_kernel(*_args):
@@ -316,6 +355,13 @@ def run(ctx) -> dict:
                     f"packed_clamped_glu_is_bit_identical_to_the_separate_halves[{combine.name}-{dtype}-{width}]",
                     lambda: test_packed_clamped_glu_is_bit_identical_to_the_separate_halves(combine, dtype, width),
                 )
+    for dtype in (torch.float32, torch.bfloat16):
+        for width in SOFTCAPPED_WIDTHS:
+            record_check(
+                checks,
+                f"softcapped_glu_is_bit_identical_to_eager[{dtype}-{width}]",
+                lambda: test_softcapped_glu_is_bit_identical_to_eager(dtype, width),
+            )
     record_check(checks, "packed_glu_keeps_leading_dims", test_packed_glu_keeps_leading_dims)
     record_check(checks, "gptoss_fp32_matches_eager", test_gptoss_fp32_matches_eager)
     record_check(checks, "gptoss_bf16_matches_eager", test_gptoss_bf16_matches_eager)

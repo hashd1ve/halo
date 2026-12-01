@@ -19,7 +19,7 @@ Its MLA-style attention (192 + 64 = 256-wide query/key, 256-wide value) never ru
 
 The `_fused_glu_mul` latch replaces the activation and the multiply with one Triton kernel on every base compute path, the ETP-sharded one included: the packed `[gate | up]` path runs it through `GluCombine.packed`, split halves through `_glu_combine`. The seam serves the whole roster. `_resolve_activation` latches whatever `resolve_fused_glu_mul` (`halo/kernels/fused_glu.py`) returns for the resolved activation: `GluCombine.silu()` for a SiLU gate, `GluCombine.gelu_tanh()` for a tanh-GELU one (Gemma 4), `None` otherwise.
 
-A family opts in by having a gate the kernels implement; there is no flag. A family whose combine is a variant rebinds the same seam: DeepSeek-V4 (clamp before the activation) and Step-3.7 (its two clamped layers clamp after it) arm their kernels off the same SiLU probe.
+A family opts in by having a gate the kernels implement; there is no flag. A family whose combine is a variant rebinds the same seam: DeepSeek-V4 (clamp before the activation) and Step-3.7 (its two clamped layers clamp after it) arm their kernels off the same SiLU probe. Inkling 2 binds its softcapped SwiGLU (`GluCombine.softcapped_silu`), which the probe grid holds to the module bit for bit; on a mismatch the layer raises instead of running eager.
 
 GLM-5 Next binds its pre-activation clamp unconditionally, since its experts hardcode that gate. GPT-OSS owns its interleaved-bias compute paths and never reaches the seam.
 
