@@ -173,6 +173,32 @@ def test_the_block_mask_is_the_dense_mask_of_the_documents_window_and_padding(ca
     assert expected.full_kv_num_blocks.sum() > 0, "premise: the case has full blocks"
 
 
+@pytest.mark.parametrize("case", ["one document", "packed row", "left padding"])
+def test_a_full_layers_near_and_far_parts_split_its_mask(case):
+    """The near part (the relative extent's window) and the far part (keys at least the extent back) are disjoint and
+    together are the full layer's mask, and the far part's block layout is its dense mask's."""
+    position_ids, padding_mask, _, batch = _MASK_CASES[case]
+    extent, total = 100, batch * _MASK_LENGTH
+    full = torch.block_diag(*_dense_reference(position_ids, padding_mask, None, batch, _MASK_LENGTH).int()).bool()
+    index = torch.arange(total)
+    far_reference = full & (index[:, None] - index[None, :] >= extent)
+    near_mask = kernel._block_mask(position_ids, padding_mask, extent, batch, _MASK_LENGTH)
+    far_mask = kernel._block_mask(position_ids, padding_mask, None, batch, _MASK_LENGTH, gap=extent)
+    near = create_mask(near_mask.mask_mod, 1, 1, total, total, device="cpu")[0, 0]
+    far = create_mask(far_mask.mask_mod, 1, 1, total, total, device="cpu")[0, 0]
+    assert torch.equal(far, far_reference)
+    assert not (near & far).any()
+    assert torch.equal(near | far, full)
+
+    def far_mod(b, h, q_idx, kv_idx):
+        return far_reference[q_idx, kv_idx]
+
+    expected = create_block_mask(far_mod, B=1, H=None, Q_LEN=total, KV_LEN=total, device="cpu")
+    assert torch.equal(far_mask.kv_num_blocks, expected.kv_num_blocks)
+    assert torch.equal(far_mask.full_kv_num_blocks, expected.full_kv_num_blocks)
+    assert far_reference.any() and (full & ~far_reference).any(), "premise: both parts hold keys"
+
+
 def test_a_row_shorter_than_two_tiles_pads_with_tokens_that_reach_themselves_alone():
     length, padded = 40, kernel._MIN_ROW_LENGTH
     block_mask = kernel._block_mask(_packed_positions((25, 15)), None, 10, 1, length)

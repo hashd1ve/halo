@@ -5,6 +5,8 @@ in registers. Off CUDA, or under ``HALO_ATTN_RESIDUAL_KERNEL=0``, the eager form
 
 from __future__ import annotations
 
+from collections.abc import Iterable
+
 import torch
 import triton
 import triton.language as tl
@@ -15,10 +17,6 @@ from halo.env import env_flag
 _KERNEL_ENABLED = env_flag("HALO_ATTN_RESIDUAL_KERNEL", True)
 # Elements of the ``[states, hidden]`` tile a program holds per chunk of the hidden axis.
 _TILE_ELEMENTS = 4096
-
-
-def attn_residual_kernel_enabled() -> bool:
-    return _KERNEL_ENABLED
 
 
 def block_attention_residual_eager(
@@ -188,12 +186,15 @@ def _attn_residual_bwd_kernel(
 
 
 def _launch_shape(n_states: int, n_queries: int) -> dict:
+    """One warp per program: a program holds one token, whose reductions then cross no warp. At Inkling-2-Mini's width
+    it runs the forward 3 to 6 times faster than the default four."""
     n_pad = max(2, triton.next_power_of_2(n_states))
     return {
         "N_QUERIES": n_queries,
         "N_PAD": n_pad,
         "Q_PAD": max(2, triton.next_power_of_2(n_queries)),
         "BLOCK_H": min(512, max(64, _TILE_ELEMENTS // n_pad)),
+        "num_warps": 1,
     }
 
 
@@ -290,3 +291,21 @@ def block_attention_residual(
     if block_states.is_cuda and _KERNEL_ENABLED:
         return _BlockAttentionResidual.apply(block_states, partial_states, queries, eps)
     return block_attention_residual_eager(block_states, partial_states, queries, eps)
+
+
+def warm_block_attention_residual_kernels(
+    device: torch.device, dtype: torch.dtype, hidden: int, max_states: int, query_counts: Iterable[int]
+) -> None:
+    """Compile the residual's forward and backward over one token of ``dtype`` block states, for each state padding up
+    to ``max_states`` states, each query count, a partial state at ``dtype`` and in fp32, and with and without the query
+    gradient. Rank-local."""
+    states_per_padding = {_launch_shape(states, 1)["N_PAD"]: states for states in range(2, max_states + 1)}
+    for states in states_per_padding.values():
+        for queries in query_counts:
+            for partial_dtype in {dtype, torch.float32}:
+                for query_grad in (False, True):
+                    blocks = torch.zeros(1, states - 1, hidden, device=device, dtype=dtype, requires_grad=True)
+                    partial = torch.zeros(1, hidden, device=device, dtype=partial_dtype, requires_grad=True)
+                    query = torch.zeros(queries, hidden, device=device, requires_grad=query_grad)
+                    out = block_attention_residual(blocks, partial, query, 1e-6)
+                    torch.autograd.backward(out, torch.ones_like(out))

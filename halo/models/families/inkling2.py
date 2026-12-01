@@ -1,6 +1,7 @@
-"""Inkling 2's patched forwards, on its classes and on Inkling-2-Mini's copies of them: the router and Mini's message
-gates at the run dtype, the compact relative logits ``inkling2_relative_flex`` reads, short convolutions whose taps
-stop at the start of each packed document, and the block and message attention residuals as plain matmuls."""
+"""Inkling 2's patched forwards, on its classes and on Inkling-2-Mini's copies of them: the router at the run dtype,
+the compact relative logits ``inkling2_relative_flex`` reads, short convolutions whose taps stop at the start of each
+packed document, the block and message attention residuals and Mini's message gates on fused kernels, and the load-time
+warm-up of those kernels."""
 
 from __future__ import annotations
 
@@ -12,11 +13,12 @@ import torch.nn.functional as F
 import transformers.models.inkling2.modeling_inkling2 as inkling2_modeling
 import transformers.models.inkling2_loop.modeling_inkling2_loop as inkling2_loop_modeling
 
-from halo.kernels.block_attention_residual import block_attention_residual
-from halo.kernels.message_gate import normalized_pair, tanh_gated_mix
+from halo.kernels.block_attention_residual import block_attention_residual, warm_block_attention_residual_kernels
+from halo.kernels.message_gate import normalized_pair, tanh_gated_mix, warm_message_gate_kernels
 from halo.models.attention.inkling2_relative_flex import INKLING2_RELATIVE_FLEX
 from halo.models.gradient_checkpointing import patch_layer_forward
 from halo.models.introspection.param_roles import FP32_INTERLAYER_RESIDUAL_ATTR
+from halo.models.kernel_warmups import register_kernel_warmup
 from halo.models.segment_markers import positions_restart
 from halo.models.upstream.upstream_guard import takes_legacy_cache_names, verify_upstream_parameters
 
@@ -27,6 +29,11 @@ UPSTREAM_GET_RELATIVE_DISTANCE = inkling2_modeling.get_relative_distance
 UPSTREAM_BLOCK_ATTENTION_RESIDUAL_FORWARD = inkling2_modeling.Inkling2BlockAttentionResidual.forward
 UPSTREAM_LOOP_GET_RELATIVE_DISTANCE = inkling2_loop_modeling.get_relative_distance
 UPSTREAM_MESSAGE_ATTENTION_RESIDUAL_FORWARD = inkling2_loop_modeling.Inkling2LoopMessageAttentionResidual.forward
+
+_BLOCK_RESIDUAL_CLASSES = (
+    inkling2_modeling.Inkling2BlockAttentionResidual,
+    inkling2_loop_modeling.Inkling2LoopBlockAttentionResidual,
+)
 
 # Set on the forward's ``position_ids``: per kernel size, the convolution taps that cross a document start, and
 # whether a row restarts.
@@ -333,3 +340,30 @@ def apply_inkling2_patches() -> None:
     # FSDP2 wrap's forward-input cast would round them to the run dtype at every looped layer, so it is left off.
     for name in ("SlidingLoopDecoderLayer", "FullLoopDecoderLayer"):
         setattr(getattr(inkling2_loop_modeling, f"Inkling2Loop{name}"), FP32_INTERLAYER_RESIDUAL_ATTR, True)
+    register_kernel_warmup(warm_inkling2_kernels)
+
+
+def warm_inkling2_kernels(model: torch.nn.Module) -> None:
+    """Compile the block attention residual and message-gate kernels ``model``'s modules run, forward and backward, so
+    no step compiles one. Rank-local, no collective; a no-op off CUDA or on a model with no Inkling 2 residual."""
+    query_counts = set()
+    for module in model.modules():
+        if isinstance(module, _BLOCK_RESIDUAL_CLASSES):
+            query_counts.add(1 if module.query.dim() == 1 else module.query.shape[0])
+        elif isinstance(module, inkling2_loop_modeling.Inkling2LoopMessageAttentionResidual):
+            query_counts.add(module.query.shape[1])
+    if not query_counts or not torch.cuda.is_available():
+        return
+    text = model.config.get_text_config()
+    device = torch.device("cuda", torch.cuda.current_device())
+    dtype = model.get_input_embeddings().weight.dtype
+    # The finished blocks of the final input, one per n_layers_per_attn_res_block layers, and the partial state.
+    max_states = math.ceil(text.num_hidden_layers / text.n_layers_per_attn_res_block) + 1
+    warm_block_attention_residual_kernels(device, dtype, text.hidden_size, max_states, sorted(query_counts))
+    gate_dtypes = {
+        (gate.down_proj.weight.dtype, gate.forget_gate_proj.weight.dtype)
+        for gate in model.modules()
+        if isinstance(gate, inkling2_loop_modeling.Inkling2LoopMessageGate)
+    }
+    for input_dtype, logits_dtype in sorted(gate_dtypes, key=str):
+        warm_message_gate_kernels(device, torch.float32, input_dtype, logits_dtype, text.hidden_size)

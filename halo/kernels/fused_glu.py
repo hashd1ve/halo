@@ -260,9 +260,11 @@ def _kernel_args(combine: GluCombine) -> dict:
         "CLAMP_ACTIVATED": combine.clamp_activated,
         "UP_PLUS_ONE": combine.up_plus_one,
     }
-    # The softcapped combine reproduces the eager graph's roundings, so the compiler may not contract them into fmas.
+    # The softcapped combine reproduces the eager graph's roundings, so the compiler may neither contract them into fmas
+    # nor flush libdevice's denormal results, which ATen keeps.
     if combine.activation == _SOFTCAPPED_SILU:
         args["enable_fp_fusion"] = False
+        args["enable_reflect_ftz"] = False
     return args
 
 

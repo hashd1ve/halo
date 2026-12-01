@@ -32,9 +32,8 @@ _ATTENTION_CLASSES = (
 )
 
 # Tiles of the 16-bit head_dim-128 kernels. The backward's defaults, with a score_mod reading a captured tensor, exceed
-# SM100's 227 KiB of shared memory per block. The forward's 128x128 tiles at 8 warps and 2 stages, with the backward at
-# 4 warps, took one 8,192-token Inkling-2-Mini call's two forwards and backward from 8.9 to 6.8 ms sliding and from 27.0
-# to 19.3 ms full on a B200. fp32 inputs keep the defaults, whose fp32 accumulation these tiles drop.
+# SM100's 227 KiB of shared memory per block; the forward runs fastest on 128x128 tiles at 8 warps and 2 stages, the
+# backward at 4 warps. fp32 inputs keep the defaults, whose fp32 accumulation these tiles drop.
 _KERNEL_OPTIONS = {
     "BLOCK_M": 128,
     "BLOCK_N": 128,

@@ -122,6 +122,8 @@ def test_softcapped_glu_is_bit_identical_to_eager(dtype, width):
         base = torch.randn(n, 2 * width, generator=generator, device="cuda")
         base[:, :width] *= 12
         base[:, width:] *= 60
+        # Gates where the sigmoid is an fp32 denormal, which a flush-to-zero libdevice would round to zero.
+        base[: max(1, n // 8), :width] = torch.linspace(-88.6, -87.4, width, device="cuda")
         base = base.to(dtype)
         grad = torch.randn(n, width, generator=generator, device="cuda").to(dtype)
         reference = base.clone().requires_grad_(True)

@@ -188,11 +188,11 @@ def check_speed_and_memory() -> None:
     assert times["flex"][1] < times["eager"][1], "flex peaks above eager"
 
 
-def check_a_batch_is_its_rows_to_the_bit(window: int | None) -> None:
-    """Four rows of 1,024 tokens at Inkling-2-Mini's shape (24 query and 8 KV heads of 128, relative extent 1024): the
-    batch on one call over its rows end to end against each row on a call of its own, outputs and every gradient. Whole
-    tiles keep every row's blocks, so the two match bit for bit."""
-    batch, heads, kv_heads, head_dim, extent, length = 4, 24, 8, 128, 1024, 1024
+def check_a_batch_is_its_rows_to_the_bit(window: int | None, length: int) -> None:
+    """Four rows at Inkling-2-Mini's shape (24 query and 8 KV heads of 128, relative extent 1024): the batch on one call
+    over its rows end to end against each row on a call of its own, outputs and every gradient. Whole tiles keep every
+    row's blocks, so the two match bit for bit; past the extent a full layer splits into its near and far parts."""
+    batch, heads, kv_heads, head_dim, extent = 4, 24, 8, 128, 1024
     generator = torch.Generator(device=DEV).manual_seed(5)
 
     def tensor(*shape, scale=1.0):
@@ -292,8 +292,12 @@ def run(ctx) -> dict:
     )
     record_check(checks, "speed_and_memory", check_speed_and_memory)
     record_check(checks, "bf16_against_fp64", check_bf16_against_fp64)
-    record_check(checks, "a_sliding_batch_is_its_rows_to_the_bit", lambda: check_a_batch_is_its_rows_to_the_bit(1024))
-    record_check(checks, "a_full_batch_is_its_rows_to_the_bit", lambda: check_a_batch_is_its_rows_to_the_bit(None))
+    record_check(
+        checks, "a_sliding_batch_is_its_rows_to_the_bit", lambda: check_a_batch_is_its_rows_to_the_bit(1024, 1024)
+    )
+    record_check(
+        checks, "a_split_full_batch_is_its_rows_to_the_bit", lambda: check_a_batch_is_its_rows_to_the_bit(None, 2048)
+    )
     return {"checks": checks}
 
 

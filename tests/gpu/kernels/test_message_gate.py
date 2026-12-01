@@ -51,6 +51,8 @@ def check_mix_is_bit_identical(hidden_dtype) -> None:
     rows = (2, 333)
     forget = (torch.randn(*rows, HIDDEN, device=DEV, generator=generator) * 3).to(torch.bfloat16)
     gain = (torch.randn(*rows, HIDDEN, device=DEV, generator=generator) * 3).to(torch.bfloat16)
+    # Denormal logits, whose tanh a flush-to-zero libdevice would round to zero.
+    forget[0, :7] = gain[1, :7] = torch.tensor(1e-39, dtype=torch.bfloat16)
     hidden = (torch.randn(*rows, HIDDEN, device=DEV, generator=generator) * 2).to(hidden_dtype)
     message = _messages(rows, HIDDEN, generator)
     assert not message.is_contiguous()

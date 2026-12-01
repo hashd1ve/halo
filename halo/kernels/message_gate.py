@@ -16,10 +16,8 @@ from halo.env import env_flag
 _KERNEL_ENABLED = env_flag("HALO_MESSAGE_GATE_KERNEL", True)
 # Elements one program of the output side covers.
 _MIX_BLOCK = 1024
-
-
-def message_gate_kernel_enabled() -> bool:
-    return _KERNEL_ENABLED
+# The output side replays the eager ops' roundings: no fma contraction, and libdevice keeps denormals as ATen does.
+_REPLAY_OPTIONS = {"enable_fp_fusion": False, "enable_reflect_ftz": False}
 
 
 def _rms_normalized(states: torch.Tensor, eps: float) -> torch.Tensor:
@@ -123,7 +121,7 @@ def _tanh_gated_mix_bwd_kernel(
     BLOCK: tl.constexpr,
 ):
     # Autograd's chain over the eager graph, node by node; ATen's tanh backward ``g * (1 - y * y)`` is one fma under
-    # nvcc, and this launch compiles without fp fusion, so every other product rounds on its own as there.
+    # nvcc, and this launch compiles without fp fusion or flushed denormals, so every other value rounds as there.
     offsets = tl.program_id(0).to(tl.int64) * BLOCK + tl.arange(0, BLOCK)
     mask = offsets < n_elements
     forget = tanh(tl.load(forget_ptr + offsets, mask=mask).to(tl.float32))
@@ -198,7 +196,7 @@ class _TanhGatedMix(torch.autograd.Function):
         out = torch.empty(hidden.shape, device=hidden.device, dtype=torch.float32)
         n_elements = out.numel()
         _tanh_gated_mix_fwd_kernel[(triton.cdiv(n_elements, _MIX_BLOCK),)](
-            *inputs, out, n_elements, BLOCK=_MIX_BLOCK, enable_fp_fusion=False
+            *inputs, out, n_elements, BLOCK=_MIX_BLOCK, **_REPLAY_OPTIONS
         )
         ctx.save_for_backward(*inputs)
         return out
@@ -209,7 +207,7 @@ class _TanhGatedMix(torch.autograd.Function):
         grads = [torch.empty_like(tensor) for tensor in inputs]
         n_elements = grad_out.numel()
         _tanh_gated_mix_bwd_kernel[(triton.cdiv(n_elements, _MIX_BLOCK),)](
-            *inputs, grad_out.float().contiguous(), *grads, n_elements, BLOCK=_MIX_BLOCK, enable_fp_fusion=False
+            *inputs, grad_out.float().contiguous(), *grads, n_elements, BLOCK=_MIX_BLOCK, **_REPLAY_OPTIONS
         )
         return tuple(grads)
 
@@ -228,3 +226,17 @@ def tanh_gated_mix(
     if hidden.is_cuda and _KERNEL_ENABLED:
         return _TanhGatedMix.apply(forget_logits, gain_logits, hidden, message)
     return tanh_gated_mix_eager(forget_logits, gain_logits, hidden, message)
+
+
+def warm_message_gate_kernels(
+    device: torch.device, states_dtype: torch.dtype, input_dtype: torch.dtype, logits_dtype: torch.dtype, width: int
+) -> None:
+    """Compile both sides' forward and backward over one token: hidden states and messages at ``states_dtype``, the
+    message a view of the loop's ``[..., 4, hidden]`` stack, the input side's output at ``input_dtype`` and the gate
+    logits at ``logits_dtype``. Rank-local."""
+    hidden = torch.zeros(1, width, device=device, dtype=states_dtype, requires_grad=True)
+    messages = torch.zeros(1, 4, width, device=device, dtype=states_dtype, requires_grad=True)
+    logits = torch.zeros(1, width, device=device, dtype=logits_dtype, requires_grad=True)
+    pair = normalized_pair(hidden, messages[:, 0], 1e-6, input_dtype)
+    mix = tanh_gated_mix(logits, logits, hidden, messages[:, 1])
+    torch.autograd.backward((pair, mix), (torch.ones_like(pair), torch.ones_like(mix)))

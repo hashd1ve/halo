@@ -1,7 +1,9 @@
 #!/usr/bin/env python
 """Inkling 2's block attention residual at Inkling-2-Small's width (4608), over the eight finished blocks of the final
-residual, 8,192 tokens, one and three queries: the toolkit's matmul forward matches upstream's residual, which
-transformers 5.24 runs as the eager attention, and peaks no higher in its forward and backward."""
+residual, 8,192 tokens, one and three queries: the toolkit's kernel matches upstream's residual, which transformers
+5.24 runs as the eager attention, in its outputs and the gradients of the block states, the partial state and the
+trained query, and peaks no higher in its forward and backward. On the tiny Inkling-2-Mini, the load-time warm-up
+leaves no residual or message-gate kernel to compile for a training step, with the queries trained or frozen."""
 
 import time
 from types import SimpleNamespace
@@ -9,9 +11,18 @@ from types import SimpleNamespace
 import torch
 from transformers.models.inkling2.modeling_inkling2 import Inkling2BlockAttentionResidual
 
-from halo.models.families.inkling2 import UPSTREAM_BLOCK_ATTENTION_RESIDUAL_FORWARD, _block_attention_residual_forward
+from halo.kernels import block_attention_residual as residual_kernels
+from halo.kernels import message_gate as gate_kernels
+from halo.models.families.inkling2 import (
+    UPSTREAM_BLOCK_ATTENTION_RESIDUAL_FORWARD,
+    _block_attention_residual_forward,
+    apply_inkling2_patches,
+    warm_inkling2_kernels,
+)
 from tests.common.harness import gpu_test_main, record_check
+from tests.common.inkling2 import excite_messages
 from tests.common.rank_log import log
+from tests.common.tiny_models import TINY_MOE_FAMILIES, tiny_family_model
 
 DEV = "cuda"
 HIDDEN, BLOCKS, TOKENS = 4608, 8, 8192
@@ -19,7 +30,7 @@ HIDDEN, BLOCKS, TOKENS = 4608, 8, 8192
 
 def _scored(forward, module, block_states, partial, probe):
     """``(outputs, input gradients, seconds, peak GiB above the inputs)`` of one forward and backward."""
-    block_states.grad = partial.grad = None
+    block_states.grad = partial.grad = module.query.grad = None
     torch.cuda.synchronize()
     torch.cuda.reset_peak_memory_stats()
     base = torch.cuda.memory_allocated()
@@ -29,7 +40,12 @@ def _scored(forward, module, block_states, partial, probe):
     torch.cuda.synchronize()
     seconds = time.perf_counter() - start
     peak = (torch.cuda.max_memory_allocated() - base) / 2**30
-    return outputs.detach(), (block_states.grad.float(), partial.grad.clone()), seconds, peak
+    return (
+        outputs.detach(),
+        (block_states.grad.float(), partial.grad.clone(), module.query.grad.clone()),
+        seconds,
+        peak,
+    )
 
 
 def check_matches_upstream_in_no_more_memory(num_queries: int) -> None:
@@ -59,7 +75,45 @@ def check_matches_upstream_in_no_more_memory(num_queries: int) -> None:
     # The block states' gradient is bf16: the two fp32 sums round to neighbouring values.
     torch.testing.assert_close(toolkit[1][0], upstream[1][0], rtol=1e-2, atol=2e-2)
     torch.testing.assert_close(toolkit[1][1], upstream[1][1], rtol=1e-4, atol=1e-4)
+    torch.testing.assert_close(toolkit[1][2], upstream[1][2], rtol=1e-4, atol=1e-3)
     assert toolkit[3] <= upstream[3], f"the toolkit residual peaks at {toolkit[3]:.2f} GiB, upstream {upstream[3]:.2f}"
+
+
+_WARMED_KERNELS = (
+    residual_kernels._attn_residual_fwd_kernel,
+    residual_kernels._attn_residual_bwd_kernel,
+    gate_kernels._normalized_pair_fwd_kernel,
+    gate_kernels._normalized_pair_bwd_kernel,
+    gate_kernels._tanh_gated_mix_fwd_kernel,
+    gate_kernels._tanh_gated_mix_bwd_kernel,
+)
+
+
+def _compiled_binaries() -> list[int]:
+    device = torch.cuda.current_device()
+    return [
+        len(kernel.device_caches[device][0]) if device in kernel.device_caches else 0 for kernel in _WARMED_KERNELS
+    ]
+
+
+def check_the_warmup_leaves_nothing_to_compile() -> None:
+    apply_inkling2_patches()
+    torch.manual_seed(0)
+    model = tiny_family_model(TINY_MOE_FAMILIES["inkling2_loop_text"])
+    excite_messages(model)
+    model = model.to(DEV, torch.bfloat16).train()
+    model.config._attn_implementation = "eager"
+    warm_inkling2_kernels(model)
+    warm = _compiled_binaries()
+    assert all(warm), f"premise: the warm-up compiled every kernel, got {warm}"
+    input_ids = torch.randint(3, model.config.vocab_size, (2, 40), device=DEV)
+    for frozen_queries in (False, True):
+        for name, parameter in model.named_parameters():
+            if name.endswith("input.query"):
+                parameter.requires_grad_(not frozen_queries)
+        model.zero_grad(set_to_none=True)
+        model(input_ids=input_ids, labels=input_ids, use_cache=False).loss.backward()
+        assert _compiled_binaries() == warm, f"frozen_queries={frozen_queries}: a step compiled a kernel"
 
 
 @gpu_test_main(exact_world_size=1, prefix="inkling2_block_residual", partial_state=False)
@@ -67,6 +121,7 @@ def run(ctx) -> dict:
     checks: dict[str, bool] = {}
     record_check(checks, "one_query", lambda: check_matches_upstream_in_no_more_memory(1))
     record_check(checks, "three_queries", lambda: check_matches_upstream_in_no_more_memory(3))
+    record_check(checks, "the_warmup_leaves_nothing_to_compile", check_the_warmup_leaves_nothing_to_compile)
     return {"checks": checks}
 
 
