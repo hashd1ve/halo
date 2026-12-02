@@ -236,20 +236,18 @@ def inkling2_relative_flex_attention(
     if batch > 1:
         # The rows end to end as one, [batch, heads, q_len, dim] -> [1, heads, batch * q_len, dim], each tensor a copy
         # and never a view: the compiled graph, warmed on one row, guards on strides and on the sizes of an input's
-        # base. The relative logits keep the layout the relative-logits patch emits, a transposed [., q_len, heads, .].
-        query, key, value = (
-            t.transpose(0, 1).reshape(1, t.shape[1], total, t.shape[3]).contiguous() for t in (query, key, value)
+        # base.
+        query, key, value, position_bias = (
+            t.transpose(0, 1).reshape(1, t.shape[1], total, t.shape[3]).contiguous()
+            for t in (query, key, value, position_bias)
         )
-        heads = position_bias.shape[1]
-        position_bias = position_bias.transpose(1, 2).reshape(1, total, heads, extent).clone().transpose(1, 2)
     else:
         # The compiled graph guards on strides, and the layers hand over transposed views and copies alike.
-        query, key, value = query.contiguous(), key.contiguous(), value.contiguous()
+        query, key, value, position_bias = (t.contiguous() for t in (query, key, value, position_bias))
     padding = max(_MIN_ROW_LENGTH - total, 0)
     if padding:
-        query, key, value = (torch.nn.functional.pad(t, (0, 0, 0, padding)) for t in (query, key, value))
-        position_bias = torch.nn.functional.pad(position_bias.transpose(1, 2), (0, 0, 0, 0, 0, padding)).transpose(
-            1, 2
+        query, key, value, position_bias = (
+            torch.nn.functional.pad(t, (0, 0, 0, padding)) for t in (query, key, value, position_bias)
         )
     records_grad = torch.is_grad_enabled() and any(t.requires_grad for t in (query, key, value, position_bias))
     if records_grad:
@@ -333,8 +331,7 @@ def warm_inkling2_relative_flex_kernels(
                 zeros(1, call.kv_heads, seq, call.head_dim),
                 None,
                 call.scaling,
-                # Laid out as the relative-logits patch emits it: the compiled graph guards on the strides.
-                position_bias=zeros(1, seq, call.heads, call.extent).transpose(1, 2),
+                position_bias=zeros(1, call.heads, seq, call.extent),
                 sinks=zeros(1, call.heads, seq, 1),
                 position_ids=position_ids,
             )

@@ -1,7 +1,7 @@
 """Inkling 2's patched forwards, on its classes and on Inkling-2-Mini's copies of them: the router at the run dtype,
 the compact relative logits ``inkling2_relative_flex`` reads, short convolutions whose taps stop at the start of each
-packed document, the block and message attention residuals and Mini's message gates on fused kernels, and the load-time
-warm-up of those kernels."""
+packed document, the attention's per-head norms and output gate, the block and message attention residuals and Mini's
+message gates on fused kernels, and the load-time warm-up of those kernels."""
 
 from __future__ import annotations
 
@@ -14,7 +14,14 @@ import transformers.models.inkling2.modeling_inkling2 as inkling2_modeling
 import transformers.models.inkling2_loop.modeling_inkling2_loop as inkling2_loop_modeling
 
 from halo.kernels.block_attention_residual import block_attention_residual, warm_block_attention_residual_kernels
+from halo.kernels.head_norm import (
+    head_l2_clip,
+    head_rms_norm,
+    warm_head_l2_clip_kernels,
+    warm_head_rms_norm_kernels,
+)
 from halo.kernels.message_gate import normalized_pair, tanh_gated_mix, warm_message_gate_kernels
+from halo.kernels.sigmoid_gate import sigmoid_gated, warm_sigmoid_gate_kernels
 from halo.models.attention.inkling2_relative_flex import INKLING2_RELATIVE_FLEX
 from halo.models.gradient_checkpointing import patch_layer_forward
 from halo.models.introspection.param_roles import FP32_INTERLAYER_RESIDUAL_ATTR
@@ -29,16 +36,23 @@ UPSTREAM_GET_RELATIVE_DISTANCE = inkling2_modeling.get_relative_distance
 UPSTREAM_BLOCK_ATTENTION_RESIDUAL_FORWARD = inkling2_modeling.Inkling2BlockAttentionResidual.forward
 UPSTREAM_LOOP_GET_RELATIVE_DISTANCE = inkling2_loop_modeling.get_relative_distance
 UPSTREAM_MESSAGE_ATTENTION_RESIDUAL_FORWARD = inkling2_loop_modeling.Inkling2LoopMessageAttentionResidual.forward
-
-_BLOCK_RESIDUAL_CLASSES = (
-    inkling2_modeling.Inkling2BlockAttentionResidual,
-    inkling2_loop_modeling.Inkling2LoopBlockAttentionResidual,
-)
-
 # Set on the forward's ``position_ids``: per kernel size, the convolution taps that cross a document start, and
 # whether a row restarts.
 _CROSSING_TAPS_ATTR = "_inkling2_crossing_taps"
 _RESTARTS_ATTR = "_inkling2_restarts"
+
+
+def _classes(name: str) -> tuple[type, type]:
+    """Inkling 2's class ``name`` and Inkling-2-Mini's copy of it."""
+    return getattr(inkling2_modeling, f"Inkling2{name}"), getattr(inkling2_loop_modeling, f"Inkling2Loop{name}")
+
+
+_BLOCK_RESIDUAL_CLASSES = _classes("BlockAttentionResidual")
+_LOG_SCALED_CLIP_CLASSES = _classes("LogScaledL2Clip")
+_SCALED_CLIP_CLASSES = _classes("ScaledL2Clip") + _LOG_SCALED_CLIP_CLASSES
+_KEY_VALUE_PROJECTION_CLASSES = _classes("KeyValueProjection")
+_UNWEIGHTED_RMS_NORM_CLASSES = _classes("UnweightedRMSNorm")
+_GATED_OUTPUT_CLASSES = _classes("GatedOutputProjection")
 
 
 def _router_forward(self, hidden_states: torch.Tensor) -> tuple[torch.Tensor, torch.Tensor, torch.Tensor]:
@@ -73,6 +87,50 @@ def _message_gate_forward(self, hidden_states: torch.Tensor, message: torch.Tens
     return tanh_gated_mix(forget_logits, gain_logits, hidden_states, message)
 
 
+def _l2_clip_forward(self, hidden_states: torch.Tensor) -> torch.Tensor:
+    return head_l2_clip(hidden_states, self.threshold)
+
+
+def _scaled_l2_clip_forward(
+    self, hidden_states: torch.Tensor, position_ids: torch.Tensor | None = None
+) -> torch.Tensor:
+    return head_l2_clip(hidden_states, self.threshold, scale=self.scale)
+
+
+def _log_scaled_l2_clip_forward(self, hidden_states: torch.Tensor, position_ids: torch.Tensor) -> torch.Tensor:
+    log_scale = self.log_scale
+    return head_l2_clip(
+        hidden_states,
+        self.l2_clip.threshold,
+        scale=self.scale,
+        positions=position_ids,
+        log_scaling_alpha=log_scale.log_scaling_alpha,
+        log_scaling_n_floor=log_scale.log_scaling_n_floor,
+    )
+
+
+def _unweighted_rms_norm_forward(self, hidden_states: torch.Tensor) -> torch.Tensor:
+    return head_rms_norm(hidden_states, self.eps)
+
+
+def _gated_output_projection_forward(self, attn_output: torch.Tensor, hidden_states: torch.Tensor) -> torch.Tensor:
+    """The sigmoid gate on its kernel; each projection runs through its own call, which FSDP2's unshard hooks and a
+    PEFT adapter wrap."""
+    return self.linear(sigmoid_gated(attn_output, self.gate_proj(hidden_states)))
+
+
+# Upstream class name -> the forward that replaces it on the fused kernels, and the parameters it is written for.
+_KERNEL_FORWARDS = {
+    "L2Clip": (_l2_clip_forward, ("self", "hidden_states")),
+    "ScaledL2Clip": (_scaled_l2_clip_forward, ("self", "hidden_states", "position_ids")),
+    "LogScaledL2Clip": (_log_scaled_l2_clip_forward, ("self", "hidden_states", "position_ids")),
+    "UnweightedRMSNorm": (_unweighted_rms_norm_forward, ("self", "hidden_states")),
+    "GatedOutputProjection": (_gated_output_projection_forward, ("self", "attn_output", "hidden_states")),
+}
+# Kept for the parity tests: this module is the only one that replaces them.
+UPSTREAM_KERNEL_FORWARDS = {cls: cls.forward for name in _KERNEL_FORWARDS for cls in _classes(name)}
+
+
 def _message_attention_residual_forward(self, block_states, partial_block_states, loop_layer_idx):
     """Inkling-2-Mini's messages: a looped layer's four queries (query, key, value, MLP) attend over the previous
     pass's block states, as :func:`_block_attention_residual_forward`. Upstream hands them to the attention interface,
@@ -99,7 +157,8 @@ def _relative_distance_forward(upstream):
 
 def _relative_position_bias_forward(upstream):
     """Under ``inkling2_relative_flex``, the ``[batch, heads, q_len, rel_extent]`` logits in place of the dense
-    ``[batch, heads, q_len, kv_len]`` bias the eager path adds."""
+    ``[batch, heads, q_len, kv_len]`` bias the eager path adds, laid out head-major: the kernel's gradient of them
+    comes back in that layout, which a token-major product would copy at every backward."""
 
     def forward(self, hidden_states, relative_distance, position_ids):
         # A KV-cache decode step has fewer queries than keys and runs the eager attention.
@@ -112,7 +171,7 @@ def _relative_position_bias_forward(upstream):
         relative_states = self.linear(hidden_states).view(*hidden_states.shape[:-1], self.num_heads, -1)
         relative_states = self.norm(relative_states, position_ids)
         # relative_states: [batch, q_len, num_heads, d_rel] -> [batch, num_heads, q_len, rel_extent]
-        return (relative_states @ self.proj).transpose(1, 2)
+        return relative_states.transpose(1, 2) @ self.proj
 
     return forward
 
@@ -301,9 +360,13 @@ def _patch_module(modeling, prefix: str, decoder_layers: tuple[str, ...]) -> Non
         ("self", "block_states", "partial_block_states"),
         "_block_attention_residual_forward",
     )
+    for name, (forward, parameters) in _KERNEL_FORWARDS.items():
+        verify_upstream_parameters(cls(name).forward, parameters, forward.__name__)
     patch_layer_forward(router, _router_forward)
     modeling.get_relative_distance = _relative_distance_forward(upstream["relative_distance"])
     patch_layer_forward(cls("BlockAttentionResidual"), _block_attention_residual_forward)
+    for name, (forward, _) in _KERNEL_FORWARDS.items():
+        patch_layer_forward(cls(name), forward)
     patch_layer_forward(
         cls("RelativePositionBias"), _relative_position_bias_forward(upstream["relative_position_bias"])
     )
@@ -343,9 +406,33 @@ def apply_inkling2_patches() -> None:
     register_kernel_warmup(warm_inkling2_kernels)
 
 
+def _warm_attention_kernels(model: torch.nn.Module, device: torch.device, dtype: torch.dtype) -> None:
+    """The per-head norms and the output gate of ``model``'s attention layers, each variant once. A clip's scale is
+    warmed with and without its gradient: an adapter freezes it after the load."""
+    clips, rms_widths, gate_dtypes = set(), set(), set()
+    for module in model.modules():
+        if isinstance(module, _SCALED_CLIP_CLASSES):
+            log_scaled = isinstance(module, _LOG_SCALED_CLIP_CLASSES)
+            clips.update((module.scale.shape[-1], module.scale.dtype, grad, log_scaled) for grad in (False, True))
+        elif isinstance(module, _KEY_VALUE_PROJECTION_CLASSES):
+            if isinstance(module.norm, _UNWEIGHTED_RMS_NORM_CLASSES):
+                rms_widths.add(module.head_dim)
+            else:
+                clips.add((module.head_dim, None, False, False))
+        elif isinstance(module, _GATED_OUTPUT_CLASSES):
+            gate_dtypes.add(module.gate_proj.weight.dtype)
+    for width, scale_dtype, scale_grad, log_scaled in sorted(clips, key=str):
+        warm_head_l2_clip_kernels(device, dtype, width, scale_dtype, scale_grad, log_scaled)
+    for width in sorted(rms_widths):
+        warm_head_rms_norm_kernels(device, dtype, width)
+    for logits_dtype in sorted(gate_dtypes, key=str):
+        warm_sigmoid_gate_kernels(device, dtype, logits_dtype)
+
+
 def warm_inkling2_kernels(model: torch.nn.Module) -> None:
-    """Compile the block attention residual and message-gate kernels ``model``'s modules run, forward and backward, so
-    no step compiles one. Rank-local, no collective; a no-op off CUDA or on a model with no Inkling 2 residual."""
+    """Compile the attention norm, output gate, block attention residual and message-gate kernels ``model``'s modules
+    run, forward and backward, so no step compiles one. Rank-local, no collective; a no-op off CUDA or on a model with
+    no Inkling 2 residual."""
     query_counts = set()
     for module in model.modules():
         if isinstance(module, _BLOCK_RESIDUAL_CLASSES):
@@ -360,6 +447,7 @@ def warm_inkling2_kernels(model: torch.nn.Module) -> None:
     # The finished blocks of the final input, one per n_layers_per_attn_res_block layers, and the partial state.
     max_states = math.ceil(text.num_hidden_layers / text.n_layers_per_attn_res_block) + 1
     warm_block_attention_residual_kernels(device, dtype, text.hidden_size, max_states, sorted(query_counts))
+    _warm_attention_kernels(model, device, dtype)
     gate_dtypes = {
         (gate.down_proj.weight.dtype, gate.forget_gate_proj.weight.dtype)
         for gate in model.modules()

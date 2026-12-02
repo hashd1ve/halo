@@ -202,7 +202,7 @@ def check_a_batch_is_its_rows_to_the_bit(window: int | None, length: int) -> Non
         tensor(batch, heads, length, head_dim),
         tensor(batch, kv_heads, length, head_dim),
         tensor(batch, kv_heads, length, head_dim),
-        tensor(batch, length, heads, extent, scale=0.5),  # the relative-logits patch's layout, viewed transposed
+        tensor(batch, heads, length, extent, scale=0.5),
         tensor(batch, heads, length, 1),
     )
     probe = tensor(batch, length, heads, head_dim)
@@ -213,7 +213,7 @@ def check_a_batch_is_its_rows_to_the_bit(window: int | None, length: int) -> Non
         leaves = [t[rows].clone().requires_grad_() for t in inputs]
         q, k, v, rel, sinks = leaves
         out, _ = inkling2_relative_flex_attention(
-            layer, q, k, v, None, head_dim**-0.5, sliding_window=window, position_bias=rel.transpose(1, 2), sinks=sinks
+            layer, q, k, v, None, head_dim**-0.5, sliding_window=window, position_bias=rel, sinks=sinks
         )
         (out.float() * probe[rows].float()).sum().backward()
         return [out.detach()] + [leaf.grad for leaf in leaves]

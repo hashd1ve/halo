@@ -11,6 +11,7 @@ import triton.language as tl
 from triton.language.extra.libdevice import fma, tanh
 
 from halo.env import env_flag
+from halo.kernels.head_norm import rms_norm_backward, rms_normalized
 
 # ``HALO_MESSAGE_GATE_KERNEL=0`` runs the eager forms on CUDA too.
 _KERNEL_ENABLED = env_flag("HALO_MESSAGE_GATE_KERNEL", True)
@@ -20,14 +21,9 @@ _MIX_BLOCK = 1024
 _REPLAY_OPTIONS = {"enable_fp_fusion": False, "enable_reflect_ftz": False}
 
 
-def _rms_normalized(states: torch.Tensor, eps: float) -> torch.Tensor:
-    states = states.float()
-    return states * torch.rsqrt(states.square().mean(-1, keepdim=True) + eps)
-
-
 def normalized_pair_eager(hidden: torch.Tensor, message: torch.Tensor, eps: float, dtype: torch.dtype) -> torch.Tensor:
     """``[..., 2 * hidden]`` at ``dtype``: both inputs RMS-normalized without weight in fp32, joined."""
-    return torch.cat([_rms_normalized(hidden, eps), _rms_normalized(message, eps)], dim=-1).to(dtype)
+    return torch.cat([rms_normalized(hidden, eps), rms_normalized(message, eps)], dim=-1).to(dtype)
 
 
 def tanh_gated_mix_eager(
@@ -57,13 +53,6 @@ def _normalized_pair_fwd_kernel(
 
 
 @triton.jit
-def _rms_backward(states, grad, rstd, width):
-    """The gradient of ``states * rstd(states)`` for ``grad`` on its output."""
-    normalized = states * rstd
-    return rstd * (grad - normalized * (tl.sum(grad * normalized, axis=0) / width))
-
-
-@triton.jit
 def _normalized_pair_bwd_kernel(
     hidden_ptr,
     message_ptr,
@@ -86,9 +75,11 @@ def _normalized_pair_bwd_kernel(
     grad_message = tl.load(grad_row + width + cols, mask=mask, other=0.0).to(tl.float32)
     hidden_rstd = tl.load(rstd_ptr + row * 2)
     message_rstd = tl.load(rstd_ptr + row * 2 + 1)
-    tl.store(grad_hidden_ptr + row * width + cols, _rms_backward(hidden, grad_hidden, hidden_rstd, width), mask=mask)
     tl.store(
-        grad_message_ptr + row * width + cols, _rms_backward(message, grad_message, message_rstd, width), mask=mask
+        grad_hidden_ptr + row * width + cols, rms_norm_backward(hidden, grad_hidden, hidden_rstd, width), mask=mask
+    )
+    tl.store(
+        grad_message_ptr + row * width + cols, rms_norm_backward(message, grad_message, message_rstd, width), mask=mask
     )
 
 

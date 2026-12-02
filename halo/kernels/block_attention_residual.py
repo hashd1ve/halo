@@ -12,6 +12,7 @@ import triton
 import triton.language as tl
 
 from halo.env import env_flag
+from halo.kernels.head_norm import rms_normalized
 
 # ``HALO_ATTN_RESIDUAL_KERNEL=0`` runs the eager form on CUDA too.
 _KERNEL_ENABLED = env_flag("HALO_ATTN_RESIDUAL_KERNEL", True)
@@ -24,8 +25,7 @@ def block_attention_residual_eager(
 ) -> torch.Tensor:
     """``[..., queries, hidden]`` fp32: the states stacked in fp32, RMS-normalized, scored against ``queries``
     (``[queries, hidden]``) at ``hidden ** -0.5`` and summed under a softmax over the states."""
-    stacked = torch.cat([block_states, partial_states.unsqueeze(-2)], dim=-2).float()
-    stacked = stacked * torch.rsqrt(stacked.square().mean(-1, keepdim=True) + eps)
+    stacked = rms_normalized(torch.cat([block_states, partial_states.unsqueeze(-2)], dim=-2), eps)
     weights = (stacked @ queries.T * stacked.shape[-1] ** -0.5).softmax(dim=-2)
     return weights.transpose(-1, -2) @ stacked
 
