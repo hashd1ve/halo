@@ -17,6 +17,7 @@ from transformers.models.auto.modeling_auto import (
     MODEL_FOR_IMAGE_TEXT_TO_TEXT_MAPPING_NAMES,
 )
 
+import halo.models.gpt_oss_loop.registration  # noqa: F401  registers gpt_oss_loop before any Auto* class resolves
 import halo.models.upstream.seq_cls_heads  # noqa: F401  registers the heads before any Auto* class resolves
 from halo.checkpoint.model_card import HUB_TAGS
 from halo.model_loading.checkpoint_coverage import from_pretrained_verified, reject_adapter_directory
