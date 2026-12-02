@@ -3,8 +3,8 @@
 residual, 8,192 tokens, one and three queries: the toolkit's kernel matches upstream's residual, which transformers
 5.24 runs as the eager attention, in its outputs and the gradients of the block states, the partial state and the
 trained query, and peaks no higher in its forward and backward. On the tiny Inkling-2-Mini, the load-time warm-up
-leaves no residual, message-gate, attention-norm or output-gate kernel to compile for a training step, with the queries
-trained or frozen."""
+leaves no residual, message-gate, attention-norm, output-gate or short-convolution kernel to compile for a training
+step, with the queries trained or frozen."""
 
 import time
 from types import SimpleNamespace
@@ -15,6 +15,7 @@ from transformers.models.inkling2.modeling_inkling2 import Inkling2BlockAttentio
 from halo.kernels import block_attention_residual as residual_kernels
 from halo.kernels import head_norm as norm_kernels
 from halo.kernels import message_gate as gate_kernels
+from halo.kernels import short_convolution as conv_kernels
 from halo.kernels import sigmoid_gate as output_gate_kernels
 from halo.models.families.inkling2 import (
     UPSTREAM_BLOCK_ATTENTION_RESIDUAL_FORWARD,
@@ -95,6 +96,8 @@ _WARMED_KERNELS = (
     norm_kernels._rms_norm_bwd_kernel,
     output_gate_kernels._sigmoid_gate_fwd_kernel,
     output_gate_kernels._sigmoid_gate_bwd_kernel,
+    conv_kernels._short_conv_fwd_kernel,
+    conv_kernels._short_conv_bwd_kernel,
 )
 
 

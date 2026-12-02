@@ -89,6 +89,7 @@ the default.
   - `HALO_MESSAGE_GATE_KERNEL=0`: the message gates of Inkling-2-Mini.
   - `HALO_HEAD_NORM_KERNEL=0`: the attention norms of Inkling 2 and Inkling-2-Mini.
   - `HALO_SIGMOID_GATE_KERNEL=0`: the attention output gate of Inkling 2 and Inkling-2-Mini.
+  - `HALO_SHORT_CONV_KERNEL=0`: the short convolutions of Inkling 2 and Inkling-2-Mini.
   - `HALO_DSA_MATMUL=0`: the DSA layers of GLM-5 Next, which go back to stock SDPA.
   - `HALO_QSA_KERNEL=off`: the QSA layers of Qwen3.8-Flash-Next, which go back
     to tiled SDPA.
