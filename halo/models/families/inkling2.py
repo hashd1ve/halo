@@ -104,6 +104,8 @@ def _scaled_l2_clip_forward(
 
 
 def _log_scaled_l2_clip_forward(self, hidden_states: torch.Tensor, position_ids: torch.Tensor) -> torch.Tensor:
+    if position_ids is None:
+        raise ValueError(f"{type(self).__name__} scales each token by its position and takes position_ids, got None.")
     log_scale = self.log_scale
     return head_l2_clip(
         hidden_states,

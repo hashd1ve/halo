@@ -83,10 +83,11 @@ def _head_scale(scale_ptr, rows, heads, mask, WIDTH: tl.constexpr, BLOCK_W: tl.c
 
 
 @triton.jit
-def _token_log_scale(positions_ptr, tokens, q_len, stride_batch, stride_position, alpha, n_floor):
+def _token_log_scale(positions_ptr, tokens, live, q_len, stride_batch, stride_position, alpha, n_floor):
     """Per token, ``1 + alpha * log(max((position + 1) / n_floor, 1))`` as ATen rounds it, its division by a scalar a
-    product with the scalar's fp32 reciprocal."""
-    position = tl.load(positions_ptr + (tokens // q_len) * stride_batch + (tokens % q_len) * stride_position)
+    product with the scalar's fp32 reciprocal. A dead row past the last token reads no position."""
+    offsets = (tokens // q_len) * stride_batch + (tokens % q_len) * stride_position
+    position = tl.load(positions_ptr + offsets, mask=live, other=0)
     ratio = (position + 1).to(tl.float32) * div_rn(1.0, n_floor)
     return 1.0 + alpha * log(tl.maximum(ratio, 1.0, propagate_nan=tl.PropagateNan.ALL))
 
@@ -123,7 +124,9 @@ def _l2_clip_fwd_kernel(
     clipped = clipped * factor[:, None]
     if LOG_SCALE:
         tokens = rows // heads
-        token_scale = _token_log_scale(positions_ptr, tokens, q_len, stride_batch, stride_position, alpha, n_floor)
+        token_scale = _token_log_scale(
+            positions_ptr, tokens, live, q_len, stride_batch, stride_position, alpha, n_floor
+        )
         clipped = clipped.to(out_ptr.dtype.element_ty).to(tl.float32) * token_scale[:, None]
     tl.store(out_ptr + offsets, clipped.to(out_ptr.dtype.element_ty), mask=mask)
     tl.store(norm_ptr + rows, norm, mask=live)
@@ -166,7 +169,9 @@ def _l2_clip_bwd_kernel(
     grad = tl.load(grad_ptr + offsets, mask=mask, other=0.0).to(tl.float32)
     if LOG_SCALE:
         tokens = rows // heads
-        token_scale = _token_log_scale(positions_ptr, tokens, q_len, stride_batch, stride_position, alpha, n_floor)
+        token_scale = _token_log_scale(
+            positions_ptr, tokens, live, q_len, stride_batch, stride_position, alpha, n_floor
+        )
         grad = (grad * token_scale[:, None]).to(grad_states_ptr.dtype.element_ty).to(tl.float32)
     reciprocal = div_rn(1.0, norm + clip_eps)
     scaled = reciprocal * threshold
@@ -243,7 +248,17 @@ class _HeadL2Clip(torch.autograd.Function):
         n_rows, width = rows.shape
         positions, q_len = _token_positions(states, positions)
         position_strides = (0, 0) if positions is None else positions.stride()
-        args = (n_rows, states.shape[-2], q_len, *position_strides, threshold, _CLIP_EPS, alpha, float(n_floor))
+        # Floats throughout: an int from a config would type the argument as i32 and compile a variant of its own.
+        args = (
+            n_rows,
+            states.shape[-2],
+            q_len,
+            *position_strides,
+            float(threshold),
+            _CLIP_EPS,
+            float(alpha),
+            float(n_floor),
+        )
         flags = {"HAS_SCALE": scale is not None, "LOG_SCALE": positions is not None}
         out = torch.empty_like(rows)
         norm = torch.empty(n_rows, device=rows.device, dtype=torch.float32)

@@ -119,13 +119,14 @@ def check_the_warmup_leaves_nothing_to_compile() -> None:
     warm = _compiled_binaries()
     assert all(warm), f"premise: the warm-up compiled every kernel, got {warm}"
     input_ids = torch.randint(3, model.config.vocab_size, (2, 40), device=DEV)
-    for frozen_queries in (False, True):
+    # The second pass freezes the queries and the clips' scales, as an adapter run does after the load.
+    for frozen in (False, True):
         for name, parameter in model.named_parameters():
-            if name.endswith("input.query"):
-                parameter.requires_grad_(not frozen_queries)
+            if name.endswith(("input.query", ".scale")):
+                parameter.requires_grad_(not frozen)
         model.zero_grad(set_to_none=True)
         model(input_ids=input_ids, labels=input_ids, use_cache=False).loss.backward()
-        assert _compiled_binaries() == warm, f"frozen_queries={frozen_queries}: a step compiled a kernel"
+        assert _compiled_binaries() == warm, f"frozen={frozen}: a step compiled a kernel"
 
 
 @gpu_test_main(exact_world_size=1, prefix="inkling2_block_residual", partial_state=False)

@@ -1,7 +1,7 @@
 #!/usr/bin/env python
 """The sigmoid gate kernel matches its eager form bit for bit: the output and both gradients, bf16 and fp32 values
-and logits, logits wide enough to saturate the sigmoid and denormal ones, whose exp a flush-to-zero libdevice would
-round differently; and the switch runs the eager form."""
+and logits, logits wide enough to saturate the sigmoid and ones whose gate is denormal, which a flush-to-zero division
+would flush; and the switch runs the eager form."""
 
 from unittest.mock import patch
 
@@ -33,7 +33,8 @@ def check_is_bit_identical(values_dtype, logits_dtype) -> None:
     generator = torch.Generator(device=DEV).manual_seed(0)
     values = (torch.randn(*SHAPE, device=DEV, generator=generator) * 3).to(values_dtype)
     logits = (torch.randn(*SHAPE, device=DEV, generator=generator) * 12).to(logits_dtype)
-    logits[0, :5] = torch.tensor(1e-39, dtype=logits_dtype)
+    # Logits whose gate is denormal, about 6e-39, which a flush-to-zero division would round to zero.
+    logits[0, :5] = torch.tensor(-88.0, dtype=logits_dtype)
     probe = torch.randn(*SHAPE, device=DEV, generator=generator)
     fused = _forward_backward(sigmoid_gated, values, logits, probe)
     eager = _forward_backward(sigmoid_gated_eager, values, logits, probe)
