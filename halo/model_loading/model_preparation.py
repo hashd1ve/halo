@@ -191,8 +191,9 @@ def apply_family_patches(model_config, attn_implementation: str | None) -> str |
     # its model forward lacks (it never passes position_ids down to attention or the CCA convs).
     if model_type_matches(model_config, "zaya"):
         apply_zaya_patches()
-    # Else its router matmuls fp32 hidden states against the weight the run dtype cast to bf16.
-    if model_type_matches(model_config, "inkling2"):
+    # Else its router matmuls fp32 hidden states against the weight the run dtype cast to bf16, as Inkling-2-Mini's
+    # message gates, which gpt_oss_loop reuses, do against their projections.
+    if model_type_matches(model_config, "inkling2", "gpt_oss_loop"):
         apply_inkling2_patches()
     # Else packed documents cross the Mamba scan, autocast runs its fp32 body in bf16, the trainer clamps a time step
     # no engine clamps, and Radio's layer scale trains a value no engine reads.

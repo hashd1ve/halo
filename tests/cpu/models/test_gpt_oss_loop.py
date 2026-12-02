@@ -11,6 +11,7 @@ import torch
 from transformers import AutoConfig, AutoModelForCausalLM, GptOssConfig, GptOssForCausalLM
 
 import halo.models.gpt_oss_loop.registration  # noqa: F401  registers gpt_oss_loop with the Auto classes
+from halo.models.families.inkling2 import apply_inkling2_patches
 from halo.models.gpt_oss_loop.configuration_gpt_oss_loop import GptOssLoopConfig
 from halo.models.gpt_oss_loop.modeling_gpt_oss_loop import GptOssLoopDecoderLayer, GptOssLoopForCausalLM
 from halo.models.introspection.loops import is_looped, layer_passes, module_calls
@@ -115,6 +116,18 @@ def test_one_pass_ignores_the_gates_and_more_passes_use_them(stock_dir):
         logits[passes] = looped(input_ids=_input_ids()).logits
     assert torch.equal(logits[1], stock_logits)
     assert not torch.allclose(logits[3], stock_logits, atol=1e-3)
+
+
+def test_under_the_load_patches_a_bf16_model_equals_stock(stock_dir):
+    """The run dtype casts the gates' fp32 projections, which the load's Inkling-2 patch meets at their dtype."""
+    apply_inkling2_patches()
+    stock = GptOssForCausalLM.from_pretrained(stock_dir, dtype=torch.bfloat16, attn_implementation="eager")
+    stock = stock.to(torch.bfloat16)
+    looped = AutoModelForCausalLM.from_pretrained(
+        stock_dir, config=_loop_config(3), dtype=torch.bfloat16, attn_implementation="eager"
+    ).to(torch.bfloat16)
+    assert {param.dtype for param in looped.parameters()} == {torch.bfloat16}
+    assert torch.equal(looped(input_ids=_input_ids()).logits, stock(input_ids=_input_ids()).logits)
 
 
 def test_loop_introspection_counts_every_call():
