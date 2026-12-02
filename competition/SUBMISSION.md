@@ -5,13 +5,13 @@ update this file in the same commit as the manifest, and state no number here th
 
 ## Track
 
-- Track: opt-inkling
-- Model: thinkingmachines/Inkling-2-Mini
-- Category (optimization tracks): sft-step-time
-- Reference row (optimization tracks): inkling2-mini-sft-lora-1gpu
-- Best-use tracks: modal
+- Track: ft-gpt-oss
+- Model: openai/gpt-oss-20b
+- Category (optimization tracks): <!-- data-processing | tokenization | sft-step-time | async-rl | weight-sync | other -->
+- Reference row (optimization tracks): <!-- the row ID, the same value as extra.reference_row in submission.yaml -->
+- Best-use tracks: nebius, modal
 - Team lead: @hashd1ve
-- Branch of the public fork that holds the final code: <!-- for example work -->
+- Branch of the public fork that holds the final code: ft-gpt-oss
 
 ## What changed and why
 
