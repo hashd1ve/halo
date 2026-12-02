@@ -45,7 +45,7 @@ def load_model(args):
         start, end = (int(bound) for bound in args.loop_span.split(":"))
         base = AutoConfig.from_pretrained(args.model).to_dict()
         base.update(model_type="gpt_oss_loop", loop_layer_index_start=start, loop_layer_index_end=end)
-        kwargs["config"] = GptOssLoopConfig.from_dict(base)
+        kwargs["config"] = GptOssLoopConfig(**base)
     model = AutoModelForCausalLM.from_pretrained(args.model, device_map=args.device, **kwargs)
     if args.adapter is not None:
         model = PeftModel.from_pretrained(model, args.adapter).merge_and_unload()

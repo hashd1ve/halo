@@ -36,8 +36,8 @@ def main() -> None:
         else Path(snapshot_download(args.base, allow_patterns=[*_LINKED, "*.json"]))
     )
     start, end = (int(bound) for bound in args.span.split(":"))
-    config = GptOssLoopConfig.from_dict(
-        {
+    config = GptOssLoopConfig(
+        **{
             **AutoConfig.from_pretrained(source).to_dict(),
             "model_type": GptOssLoopConfig.model_type,
             "architectures": ["GptOssLoopForCausalLM"],
