@@ -10,7 +10,8 @@ from halo.distributed.expert_parallel.families.roster import ep_layer_classes
 from halo.models.moe.family_specs import find_moe_family_spec
 from tests.common.rosters import ep_layer_class_by_model_type
 
-# Multi-spelling entries are composite families: a text tower plus the wrapper config a multimodal checkpoint writes.
+# Multi-spelling entries are composite families, a text tower plus the wrapper config a multimodal checkpoint writes, and
+# gpt-oss with its looped variant.
 _EXPECTED_CLAIMS: dict[str, tuple[str, ...]] = {
     "EPBailingMoELayer": ("bailing_moe", "bailing_moe_linear", "bailing_hybrid"),
     "EPCohere2MoELayer": ("cohere2_moe", "cohere2_vision"),
@@ -18,7 +19,7 @@ _EXPECTED_CLAIMS: dict[str, tuple[str, ...]] = {
     "EPGemma4MoELayer": ("gemma4", "gemma4_text"),
     "EPGlm4MoELayer": ("glm4_moe_lite",),
     "EPGlm5NextMoELayer": ("glm5_next", "glm5_next_text"),
-    "EPGptOssMoELayer": ("gpt_oss",),
+    "EPGptOssMoELayer": ("gpt_oss", "gpt_oss_loop"),
     "EPInklingMoELayer": ("inkling_text", "inkling_mm_model"),
     "EPInkling2MoELayer": ("inkling2", "inkling2_text"),
     "EPInkling2LoopMoELayer": ("inkling2_loop", "inkling2_loop_text"),

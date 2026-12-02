@@ -229,8 +229,9 @@ GLM5_NEXT = MoEFamilySpec(
     shared_expert_attrs=("shared_experts",),
     hub_conversion_keys=("glm5_next",),
 )
+# ``gpt_oss_loop`` runs gpt-oss's own attention and expert classes, a span of them several times per forward.
 GPT_OSS = MoEFamilySpec(
-    model_types=("gpt_oss",),
+    model_types=("gpt_oss", "gpt_oss_loop"),
     tool_call_terminator="<|call|>",
     dense_packing_leaks=True,
     expert_layout=ExpertLayout(ExpertLayoutKind.INTERLEAVED_GLU),

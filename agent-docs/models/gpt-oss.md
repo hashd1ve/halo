@@ -146,3 +146,16 @@ vLLM and SGLang load `router.bias` and route with it (top-k on bias-inclusive lo
 `router_aux_loss_coef` is forced to 0 for the run to avoid double-balancing (restored in the exported config). The bias lives in logit space, so the default γ is small for it; size `router_balancing_rate` per [BalancingBiasCallback](../training-methods/callbacks.md#balancingbiascallback).
 
 **Not for on-policy RL.** Online and environmental GRPO must use `moe_balancing: none`, and `configure_moe_balancing` downgrades a bias update to it. Adoption re-registers `router.bias` as a buffer, and the weight sync ships a buffer only where the family declares it in `engine_loaded_buffers`, so a synced engine would route on the pretrained bias. Bias-update needs the EP layers (`ep_size > 1`, or the default `use_grouped_gemm`); without them it raises at setup.
+
+## Looped gpt-oss
+
+`gpt_oss_loop` (`halo/models/gpt_oss_loop/`) runs decoder layers `loop_layer_index_start` to `loop_layer_index_end - 1` up to `loop_num_passes` times per forward. The field names are Inkling-2-Mini's, so [`halo/models/introspection/loops.py`](inkling2.md#inkling-2-mini) counts every call for the FLOPs model, the expert-load record, the attention layout and the FSDP2 grouping.
+
+Each pass after the first restarts from the hidden state before the span. Every looped layer then mixes the previous pass's final span output into its attention and MLP inputs, through Inkling-2-Mini's `Inkling2LoopMessageGate`; the residual stream stays ungated. Fed the span's output, each pass adds the span's whole depth. The gates' projections start at zero, which makes every pass equal the first, so a model loaded from the released weights (`_keys_to_ignore_on_load_missing` admits the missing gates) computes released gpt-oss: the logits match bit for bit at any pass count. The cache keeps one layer per looped layer per pass. `loop_train_pass_weights` draws a pass count per training forward, seeded by the forward's index, so ranks that run the same forwards loop alike.
+
+- **Family.** `GPT_OSS.model_types` holds `gpt_oss_loop`, so the sink policy, the sink-carrying backend choice, the FA4 warm-up, the packing guard and the EP layer apply as for gpt-oss. The load applies the Inkling-2 patches, whose message gate meets its fp32 projections at the run dtype.
+- **Registration.** `halo/models/gpt_oss_loop/registration.py`, imported by `halo/model_loading/model_preparation.py`. The configuration and modeling modules import only torch and transformers, so a checkpoint can ship them as remote code.
+- **Not supported:** pipeline parallelism (no stock-forward split; refused), and RL routing replay and weight sync, which no engine serves and nothing refuses by name. CP and TP are untested.
+- **Decode cost.** `scripts/profiling/loop_decode_bytes.py` counts the bytes one decode step reads, looped against once. On gpt-oss-20b at batch 1 with bf16 experts, looping layers 8–15 three times reads 1.57 times the bytes.
+
+`tests/cpu/models/test_gpt_oss_loop.py` checks the logits and base gradients against stock gpt-oss at 1, 2 and 3 passes, a gradient on the gates, the loop counts, the family spec and sink policy, the Auto registration, a bf16 model under the load patches, and cached decoding against a full forward.

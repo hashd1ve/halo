@@ -13,8 +13,10 @@ from transformers import AutoConfig, AutoModelForCausalLM, GptOssConfig, GptOssF
 import halo.models.gpt_oss_loop.registration  # noqa: F401  registers gpt_oss_loop with the Auto classes
 from halo.models.families.inkling2 import apply_inkling2_patches
 from halo.models.gpt_oss_loop.configuration_gpt_oss_loop import GptOssLoopConfig
+from halo.models.attention.gpt_oss_sinks import SinksPolicy, apply_sinks_policy, stamped_sinks_policy
 from halo.models.gpt_oss_loop.modeling_gpt_oss_loop import GptOssLoopDecoderLayer, GptOssLoopForCausalLM
 from halo.models.introspection.loops import is_looped, layer_passes, module_calls
+from halo.models.moe.family_specs import GPT_OSS, find_moe_family_spec_for_config
 from tests.common.models import TINY_GPTOSS_CONFIG
 
 # A sliding window shorter than the rows, so the sliding layers' cache copies are exercised; the span holds both
@@ -144,6 +146,18 @@ def test_loop_introspection_counts_every_call():
         else:
             assert id(layer.self_attn) not in calls
     assert model.config.total_num_hidden_layers == TINY["num_hidden_layers"] + 2 * (end - start)
+
+
+def test_it_is_a_gpt_oss_family_model_whose_sink_policy_reaches_every_layer():
+    """The family spec drives gpt-oss's sink policy, its backend choice and its packing guard."""
+    config = _loop_config(3)
+    assert find_moe_family_spec_for_config(config) is GPT_OSS
+    model = GptOssLoopForCausalLM(config)
+    for layer in model.model.layers:
+        layer.self_attn.sinks.requires_grad_(True)
+    apply_sinks_policy(model, config, policy=SinksPolicy.LIVE, attn_implementation="eager")
+    assert stamped_sinks_policy(model) is SinksPolicy.LIVE
+    assert not any(layer.self_attn.sinks.requires_grad for layer in model.model.layers)
 
 
 def test_it_registers_with_the_auto_classes(tmp_path):
