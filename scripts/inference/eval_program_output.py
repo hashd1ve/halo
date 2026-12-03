@@ -19,6 +19,8 @@ from transformers import AutoConfig, AutoModelForCausalLM, AutoTokenizer
 
 import halo.models.gpt_oss_loop.registration  # noqa: F401  registers gpt_oss_loop with the Auto classes
 from halo.data.generators.program_output import PROMPT_TEMPLATE, is_correct
+from halo.model_loading.dtype import configure_float32_matmul_precision
+from halo.model_loading.finalization import finalize_loaded_model
 from halo.models.gpt_oss_loop.configuration_gpt_oss_loop import GptOssLoopConfig
 
 # Harmony: a turn ends at <|return|> or <|call|>.
@@ -49,6 +51,7 @@ def load_model(args):
     model = AutoModelForCausalLM.from_pretrained(args.model, device_map=args.device, **kwargs)
     if args.adapter is not None:
         model = PeftModel.from_pretrained(model, args.adapter).merge_and_unload()
+    finalize_loaded_model(model)
     if args.loop_passes is not None:
         model.config.loop_num_passes = args.loop_passes
     return model.eval()
@@ -167,6 +170,7 @@ def main() -> None:
     parser.add_argument("--out", type=Path, required=True)
     args = parser.parse_args()
 
+    configure_float32_matmul_precision()
     problems = load_problems(args)
     tokenizer = AutoTokenizer.from_pretrained(args.model, padding_side="left")
     model = load_model(args)
