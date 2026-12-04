@@ -12,10 +12,8 @@ import time
 from pathlib import Path
 
 from transformers import AutoTokenizer
-from vllm import LLM, SamplingParams, TokensPrompt
 
 from halo.data.generators.program_output import is_correct
-from scripts.inference.gpt_oss_loop_vllm import loop_overrides, register_gpt_oss_loop
 from scripts.inference.program_output_scoring import FINAL_HEADER, HARMONY_STOPS, load_problems, split_reply, summarize
 
 
@@ -25,19 +23,27 @@ def main() -> None:
     parser.add_argument("--adapter", help="a Halo LoRA adapter directory, gates included for a looped run")
     parser.add_argument("--loop_span", help="start:end of the looped layers")
     parser.add_argument("--passes", type=int, default=3, help="passes of the looped span")
-    parser.add_argument("--gate_rank", type=int, default=64)
+    parser.add_argument("--gate_rank", type=int, default=64, help="rank of the message gates the adapter trained")
     source = parser.add_mutually_exclusive_group(required=True)
     source.add_argument("--problems", type=Path, help="a split written by generate_program_output.py")
     source.add_argument("--cruxeval", action="store_true", help="CRUXEval-O's 800 tasks")
     parser.add_argument("--limit", type=int, help="the first N tasks only")
-    parser.add_argument("--efforts", nargs="+", default=["low", "medium", "high"])
-    parser.add_argument("--seeds", nargs="+", type=int, default=[0, 1, 2])
-    parser.add_argument("--max_tokens", type=int, default=8192)
-    parser.add_argument("--temperature", type=float, default=1.0)
+    parser.add_argument("--efforts", nargs="+", default=["low", "medium", "high"], help="reasoning efforts to score")
+    parser.add_argument(
+        "--seeds", nargs="+", type=int, default=[0, 1, 2], help="sampling seeds, one pass over the tasks each"
+    )
+    parser.add_argument("--max_tokens", type=int, default=8192, help="generated tokens per reply, reasoning included")
+    parser.add_argument("--temperature", type=float, default=1.0, help="sampling temperature")
     parser.add_argument("--max_num_seqs", type=int, default=256, help="vLLM's concurrent sequences")
-    parser.add_argument("--max_model_len", type=int, default=16384)
-    parser.add_argument("--out", type=Path, required=True)
+    parser.add_argument("--max_model_len", type=int, default=16384, help="vLLM's context length, prompt and reply")
+    parser.add_argument("--out", type=Path, required=True, help="JSONL of scored replies; the summary goes beside it")
     args = parser.parse_args()
+    from vllm import LLM, SamplingParams, TokensPrompt  # noqa: PLC0415 — vLLM's image only, kept out of --help
+
+    from scripts.inference.gpt_oss_loop_vllm import (  # noqa: PLC0415 — imports vLLM
+        loop_overrides,
+        register_gpt_oss_loop,
+    )
 
     problems = load_problems(args.problems, args.limit)
     tokenizer = AutoTokenizer.from_pretrained(args.model)

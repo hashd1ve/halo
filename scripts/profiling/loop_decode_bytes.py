@@ -68,12 +68,18 @@ def step_bytes(model: GptOssLoopForCausalLM, passes: int, batch: int, context: i
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument("--model", default="openai/gpt-oss-20b")
+    parser.add_argument(
+        "--model", default="openai/gpt-oss-20b", help="the gpt-oss release whose config sizes the bytes"
+    )
     parser.add_argument("--spans", nargs="+", default=["10:14", "8:16", "6:18"], help="start:end of the looped span")
-    parser.add_argument("--passes", nargs="+", type=int, default=[2, 3])
-    parser.add_argument("--batches", nargs="+", type=int, default=[1, 8, 32, 128])
-    parser.add_argument("--contexts", nargs="+", type=int, default=[1024, 4096])
-    parser.add_argument("--experts_format", choices=["bf16", "mxfp4"], default="bf16")
+    parser.add_argument("--passes", nargs="+", type=int, default=[2, 3], help="passes of the looped span")
+    parser.add_argument("--batches", nargs="+", type=int, default=[1, 8, 32, 128], help="sequences decoded together")
+    parser.add_argument(
+        "--contexts", nargs="+", type=int, default=[1024, 4096], help="tokens each sequence attends to"
+    )
+    parser.add_argument(
+        "--experts_format", choices=["bf16", "mxfp4"], default="bf16", help="how the expert weights are stored"
+    )
     args = parser.parse_args()
 
     base = AutoConfig.from_pretrained(args.model).to_dict()

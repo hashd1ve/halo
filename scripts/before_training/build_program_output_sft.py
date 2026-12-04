@@ -16,10 +16,10 @@ from halo.data.generators.program_output import ANSWER_PREFIX, is_correct
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument("--problems", type=Path, required=True)
-    parser.add_argument("--samples", type=Path, nargs="+", required=True)
-    parser.add_argument("--out", type=Path, required=True)
-    parser.add_argument("--max_reasoning_tokens", type=int, default=4096)
+    parser.add_argument("--problems", type=Path, required=True, help="the split the samples answer")
+    parser.add_argument("--samples", type=Path, nargs="+", required=True, help="replies from sample_program_output.py")
+    parser.add_argument("--out", type=Path, required=True, help="the SFT JSONL to write")
+    parser.add_argument("--max_reasoning_tokens", type=int, default=4096, help="longer correct replies are left out")
     args = parser.parse_args()
 
     problems = {row["id"]: row for row in map(json.loads, args.problems.open())}

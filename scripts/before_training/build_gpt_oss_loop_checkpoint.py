@@ -25,9 +25,9 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--base", default="openai/gpt-oss-20b", help="a gpt-oss Hub id or local directory")
     parser.add_argument("--span", required=True, help="start:end of the looped decoder layers")
-    parser.add_argument("--passes", type=int, default=3)
-    parser.add_argument("--gate_rank", type=int, default=64)
-    parser.add_argument("--out", type=Path, required=True)
+    parser.add_argument("--passes", type=int, default=3, help="passes the span runs")
+    parser.add_argument("--gate_rank", type=int, default=64, help="rank of the message gates")
+    parser.add_argument("--out", type=Path, required=True, help="directory the looped checkpoint is written to")
     args = parser.parse_args()
 
     source = (

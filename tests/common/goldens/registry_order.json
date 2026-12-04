@@ -53,6 +53,7 @@
   "inkling_text": "EPInklingMoELayer",
   "inkling_mm_model": "EPInklingMoELayer",
   "gpt_oss": "EPGptOssMoELayer",
+  "gpt_oss_loop": "EPGptOssMoELayer",
   "gemma4": "EPGemma4MoELayer",
   "gemma4_text": "EPGemma4MoELayer",
   "qwen3_5_moe": "EPQwen3_5MoELayer",
@@ -99,6 +100,7 @@
   "glm5_next",
   "glm5_next_text",
   "gpt_oss",
+  "gpt_oss_loop",
   "inkling2",
   "inkling2_loop",
   "inkling2_loop_text",
@@ -174,6 +176,12 @@
    "config_flag": null
   },
   "gpt_oss": {
+   "attrs": [
+    "router.bias"
+   ],
+   "config_flag": null
+  },
+  "gpt_oss_loop": {
    "attrs": [
     "router.bias"
    ],

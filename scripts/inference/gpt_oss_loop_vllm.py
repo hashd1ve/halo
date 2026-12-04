@@ -1,14 +1,10 @@
-#!/usr/bin/env python
 """A looped gpt-oss (``gpt_oss_loop``) as a vLLM model: vLLM's own gpt-oss layers, the span run several passes, each
 later pass through its own attention KV cache, and Inkling-2-Mini's message gates. It also merges a LoRA adapter
 into the attention weights as they load and reads the gates from the adapter, so one bf16 gpt-oss checkpoint serves the
 release, the adapted model and the looped one. ``register_gpt_oss_loop`` adds the class to vLLM's registries; the loop
-and the adapter come in as ``hf_overrides`` (``loop_overrides``).
-
-    python scripts/inference/gpt_oss_loop_vllm.py --model <bf16 gpt-oss dir> --adapter <dir> --loop_span 8:16 --passes 3
+and the adapter come in as ``hf_overrides`` (``loop_overrides``); ``eval_program_output_vllm.py`` serves it.
 """
 
-import argparse
 import json
 import re
 from collections.abc import Iterable
@@ -18,7 +14,7 @@ import torch
 from safetensors.torch import load_file
 from torch import nn
 from torch.nn import functional as F
-from vllm import LLM, ModelRegistry, SamplingParams
+from vllm import ModelRegistry
 from vllm.model_executor.layers.attention import Attention
 from vllm.model_executor.layers.logits_processor import LogitsProcessor
 from vllm.model_executor.layers.vocab_parallel_embedding import ParallelLMHead
@@ -230,30 +226,3 @@ def loop_overrides(adapter: str | None, span: str | None, passes: int, gate_rank
     if adapter is not None:
         overrides["halo_adapter"] = str(Path(adapter).resolve())
     return overrides
-
-
-def main() -> None:
-    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument("--model", required=True, help="a bf16 gpt-oss checkpoint directory or Hub id")
-    parser.add_argument("--adapter", help="a Halo LoRA adapter directory, gates included for a looped run")
-    parser.add_argument("--loop_span", help="start:end of the looped layers")
-    parser.add_argument("--passes", type=int, default=3)
-    parser.add_argument("--gate_rank", type=int, default=64)
-    parser.add_argument("--prompt", default="What is 17 * 23? Answer briefly.")
-    parser.add_argument("--max_tokens", type=int, default=256)
-    args = parser.parse_args()
-
-    register_gpt_oss_loop()
-    llm = LLM(
-        model=args.model,
-        hf_overrides=loop_overrides(args.adapter, args.loop_span, args.passes, args.gate_rank),
-        dtype="bfloat16",
-    )
-    output = llm.chat(
-        [{"role": "user", "content": args.prompt}], SamplingParams(temperature=0, max_tokens=args.max_tokens)
-    )
-    print(output[0].outputs[0].text)
-
-
-if __name__ == "__main__":
-    main()

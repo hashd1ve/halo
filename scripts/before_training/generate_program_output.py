@@ -17,9 +17,9 @@ from halo.data.generators.program_output import generate_program_task
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument("--out", type=Path, required=True)
+    parser.add_argument("--out", type=Path, required=True, help="the split JSONL to write")
     parser.add_argument("--count", type=int, required=True, help="tasks per band")
-    parser.add_argument("--seed", type=int, required=True)
+    parser.add_argument("--seed", type=int, required=True, help="seed of the program generator")
     parser.add_argument(
         "--bands", nargs="+", default=["20:200"], help="min:max lines a call executes, one band after the other"
     )

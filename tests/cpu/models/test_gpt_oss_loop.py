@@ -11,9 +11,9 @@ import torch
 from transformers import AutoConfig, AutoModelForCausalLM, GptOssConfig, GptOssForCausalLM
 
 import halo.models.gpt_oss_loop.registration  # noqa: F401  registers gpt_oss_loop with the Auto classes
+from halo.models.attention.gpt_oss_sinks import SinksPolicy, apply_sinks_policy, stamped_sinks_policy
 from halo.models.families.inkling2 import apply_inkling2_patches
 from halo.models.gpt_oss_loop.configuration_gpt_oss_loop import GptOssLoopConfig
-from halo.models.attention.gpt_oss_sinks import SinksPolicy, apply_sinks_policy, stamped_sinks_policy
 from halo.models.gpt_oss_loop.modeling_gpt_oss_loop import GptOssLoopDecoderLayer, GptOssLoopForCausalLM
 from halo.models.introspection.loops import is_looped, layer_passes, module_calls
 from halo.models.moe.family_specs import GPT_OSS, find_moe_family_spec_for_config

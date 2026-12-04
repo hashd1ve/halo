@@ -94,7 +94,7 @@ def generate(model, tokenizer, problems: list[dict], effort: str, seed: int, arg
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument("--model", required=True)
+    parser.add_argument("--model", required=True, help="a gpt-oss or looped gpt-oss checkpoint")
     parser.add_argument("--adapter", help="a LoRA adapter to merge before generating")
     parser.add_argument("--loop_span", help="start:end to loop a stock checkpoint, gates at zero")
     parser.add_argument("--loop_passes", type=int, help="passes a looped checkpoint runs")
@@ -102,14 +102,18 @@ def main() -> None:
     source.add_argument("--problems", type=Path, help="a split written by generate_program_output.py")
     source.add_argument("--cruxeval", action="store_true", help="CRUXEval-O's 800 tasks")
     parser.add_argument("--limit", type=int, help="the first N tasks only")
-    parser.add_argument("--efforts", nargs="+", default=["low", "medium", "high"])
-    parser.add_argument("--seeds", nargs="+", type=int, default=[0, 1, 2])
-    parser.add_argument("--batch_size", type=int, default=16)
-    parser.add_argument("--max_new_tokens", type=int, default=8192)
-    parser.add_argument("--temperature", type=float, default=1.0)
+    parser.add_argument("--efforts", nargs="+", default=["low", "medium", "high"], help="reasoning efforts to score")
+    parser.add_argument(
+        "--seeds", nargs="+", type=int, default=[0, 1, 2], help="sampling seeds, one pass over the tasks each"
+    )
+    parser.add_argument("--batch_size", type=int, default=16, help="prompts generated together")
+    parser.add_argument(
+        "--max_new_tokens", type=int, default=8192, help="generated tokens per reply, reasoning included"
+    )
+    parser.add_argument("--temperature", type=float, default=1.0, help="sampling temperature")
     parser.add_argument("--attn_implementation", default="eager", help="a sink-carrying kernel: eager or FA4")
-    parser.add_argument("--device", default="cuda")
-    parser.add_argument("--out", type=Path, required=True)
+    parser.add_argument("--device", default="cuda", help="torch device the model runs on")
+    parser.add_argument("--out", type=Path, required=True, help="JSONL of scored replies; the summary goes beside it")
     args = parser.parse_args()
 
     configure_float32_matmul_precision()

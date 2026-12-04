@@ -37,9 +37,6 @@ per_device_train_batch_size: 2
 per_device_eval_batch_size: 2
 gradient_accumulation_steps: 8
 num_train_epochs: 1.0
-gradient_checkpointing: true
-gradient_checkpointing_kwargs:
-  use_reentrant: false
 learning_rate: 1.0e-04
 lr_scheduler_type: cosine
 warmup_steps: 16
@@ -52,7 +49,6 @@ packing: false
 output_dir: checkpoints/sft-gptoss-20b-program-output-lora
 eval_strategy: steps
 eval_steps: 50
-save_strategy: steps
 save_steps: 1000               # past the last step: the run saves once, at its end
 save_total_limit: 1
 save_only_model: true
@@ -60,4 +56,3 @@ save_only_model: true
 # --- Logging ---
 logging_steps: 1
 logging_first_step: true
-report_to: none

@@ -80,15 +80,15 @@ def _decode(model, inputs, new_tokens: int, pad_token_id: int) -> tuple[float, t
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument("--model", default="openai/gpt-oss-20b")
+    parser.add_argument("--model", default="openai/gpt-oss-20b", help="the gpt-oss release the loop is built over")
     parser.add_argument("--spans", nargs="+", default=["10:14", "8:16", "6:18"], help="start:end of the looped span")
-    parser.add_argument("--passes", nargs="+", type=int, default=[2, 3])
-    parser.add_argument("--batches", nargs="+", type=int, default=[1, 16, 64])
-    parser.add_argument("--new_tokens", type=int, default=128)
+    parser.add_argument("--passes", nargs="+", type=int, default=[2, 3], help="passes of the looped span")
+    parser.add_argument("--batches", nargs="+", type=int, default=[1, 16, 64], help="sequences decoded together")
+    parser.add_argument("--new_tokens", type=int, default=128, help="decode steps timed per row")
     parser.add_argument("--attn_implementation", default="eager", help="a sink-carrying kernel: eager or FA4")
-    parser.add_argument("--device", default="cuda")
-    parser.add_argument("--seed", type=int, default=0)
-    parser.add_argument("--out", type=Path)
+    parser.add_argument("--device", default="cuda", help="torch device the model runs on")
+    parser.add_argument("--seed", type=int, default=0, help="seed of the random prompts")
+    parser.add_argument("--out", type=Path, help="JSON file the rows are written to")
     args = parser.parse_args()
 
     configure_float32_matmul_precision()
