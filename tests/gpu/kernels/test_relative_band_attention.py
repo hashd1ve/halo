@@ -2,8 +2,9 @@
 """The relative band attention kernel through Inkling 2's ``inkling2_relative_flex`` call at Inkling-2-Mini's shape (24
 query and 8 KV heads of 128, relative extent 1024), against a dense fp64 attention: a row of three documents, the
 second starting on a padded token and the row's last tokens padded, with sinks, on a sliding layer and on a full layer
-split into its near and far parts. The output and every gradient (query, key, value, relative logits, sinks) are no
-further from fp64 than FlexAttention's; the query that reaches no key attends to its sink alone, a zero output; a token
+split into its near and far parts, the far part on FlexAttention, and unpadded on a full layer whose far part runs on
+FA3. The output and every gradient (query, key, value, relative logits, sinks) are no further from fp64 than
+FlexAttention's; the query that reaches no key attends to its sink alone, a zero output; a token
 count off the tile multiple is refused; the logits kernel gives the matmul's logits and states' gradient to bf16
 rounding, column 0 zero and the rows head-major; and the switch runs FlexAttention."""
 
@@ -18,7 +19,8 @@ from tests.common.harness import gpu_test_main, record_check
 DEV = "cuda"
 HEADS, KV_HEADS, HEAD_DIM, EXTENT = 24, 8, 128, 1024
 SCALE = HEAD_DIM**-0.5
-DOCUMENTS = (900, 700, 448)
+# The first document reaches past the extent, so a full layer has a far part.
+DOCUMENTS = (1300, 500, 248)
 LENGTH = sum(DOCUMENTS)
 # The second document's first token, padded: it reaches no valid key.
 LONE_QUERY = DOCUMENTS[0]
@@ -27,7 +29,7 @@ NAMES = ("query", "key", "value", "relative", "sinks")
 SLACK = 2.0
 
 
-def _inputs() -> tuple[list[torch.Tensor], torch.Tensor, torch.Tensor, torch.Tensor]:
+def _inputs(padded: bool = True) -> tuple[list[torch.Tensor], torch.Tensor, torch.Tensor | None, torch.Tensor]:
     generator = torch.Generator(device=DEV).manual_seed(0)
 
     def tensor(*shape, scale=1.0):
@@ -41,9 +43,11 @@ def _inputs() -> tuple[list[torch.Tensor], torch.Tensor, torch.Tensor, torch.Ten
         tensor(1, HEADS, LENGTH, 1),
     ]
     position_ids = torch.cat([torch.arange(length) for length in DOCUMENTS]).to(DEV).unsqueeze(0)
-    padding_mask = torch.ones(1, LENGTH, dtype=torch.long, device=DEV)
-    padding_mask[0, LONE_QUERY] = 0
-    padding_mask[0, -100:] = 0
+    padding_mask = None
+    if padded:
+        padding_mask = torch.ones(1, LENGTH, dtype=torch.long, device=DEV)
+        padding_mask[0, LONE_QUERY] = 0
+        padding_mask[0, -100:] = 0
     probe = torch.randn(1, LENGTH, HEADS, HEAD_DIM, device=DEV, generator=generator)
     return tensors, position_ids, padding_mask, probe
 
@@ -75,7 +79,9 @@ def _reference(tensors, window, position_ids, padding_mask, probe) -> dict[str, 
     index = torch.arange(LENGTH, device=DEV)
     distance = index[:, None] - index[None, :]
     first = _first_keys(position_ids, window, 1, LENGTH)[0].long()
-    allowed = (distance >= 0) & (index[None, :] >= first[:, None]) & padding_mask[0].bool()[None, :]
+    allowed = (distance >= 0) & (index[None, :] >= first[:, None])
+    if padding_mask is not None:
+        allowed &= padding_mask[0].bool()[None, :]
     group = HEADS // KV_HEADS
     scores = SCALE * query @ key.repeat_interleave(group, 1).transpose(-1, -2)
     logits = relative.gather(-1, (EXTENT - distance).clamp(0, EXTENT).expand(1, HEADS, LENGTH, LENGTH))
@@ -90,19 +96,23 @@ def _error(got: torch.Tensor, want: torch.Tensor) -> float:
     return ((got.double() - want).norm() / want.norm()).item()
 
 
-def check_no_further_from_fp64_than_flex(window: int | None) -> None:
-    tensors, position_ids, padding_mask, probe = _inputs()
+def check_no_further_from_fp64_than_flex(window: int | None, padded: bool) -> None:
+    tensors, position_ids, padding_mask, probe = _inputs(padded)
     reference = _reference(tensors, window, position_ids, padding_mask, probe)
     calls = []
-    apply = band_kernels._RelativeBandAttention.apply
+    # Unpadded, a full layer runs its far part on FA3 where it imports.
+    function = band_kernels._RelativeBandAttention
+    if window is None and not padded and band_kernels._flash_attention_3() is not None:
+        function = band_kernels._SplitBandAttention
+    apply = function.apply
 
     def counted(*args):
         calls.append(args[0].shape)
         return apply(*args)
 
-    with patch.object(band_kernels._RelativeBandAttention, "apply", counted):
+    with patch.object(function, "apply", counted):
         kernel = _run(tensors, window, position_ids, padding_mask, probe)
-    assert calls, "premise: the kernel ran"
+    assert calls, f"premise: {function.__name__} ran"
     with patch.object(band_kernels, "_KERNEL_ENABLED", False):
         flex = _run(tensors, window, position_ids, padding_mask, probe)
     for name, want in reference.items():
@@ -111,8 +121,11 @@ def check_no_further_from_fp64_than_flex(window: int | None) -> None:
         assert kernel_error <= SLACK * flex_error, (
             f"window={window} {name}: {kernel_error:.3e} from fp64, FlexAttention {flex_error:.3e}"
         )
-    lone = kernel["output"][0, LONE_QUERY]
-    assert torch.equal(lone, torch.zeros_like(lone)), "the query that reaches no key does not attend to its sink alone"
+    if padded:
+        lone = kernel["output"][0, LONE_QUERY]
+        assert torch.equal(lone, torch.zeros_like(lone)), (
+            "the query that reaches no key does not attend to its sink alone"
+        )
 
 
 def check_a_token_count_off_the_tile_multiple_is_refused() -> None:
@@ -165,8 +178,12 @@ def check_the_switch_runs_flex() -> None:
 @gpu_test_main(exact_world_size=1, prefix="relative_band_attention", partial_state=False)
 def run(ctx) -> dict:
     checks: dict[str, bool] = {}
-    record_check(checks, "sliding_no_further_from_fp64_than_flex", lambda: check_no_further_from_fp64_than_flex(512))
-    record_check(checks, "full_no_further_from_fp64_than_flex", lambda: check_no_further_from_fp64_than_flex(None))
+    for window, padded in ((512, True), (None, True), (None, False)):
+        record_check(
+            checks,
+            f"no_further_from_fp64_than_flex[window={window}, padded={padded}]",
+            lambda: check_no_further_from_fp64_than_flex(window, padded),
+        )
     record_check(
         checks, "a_token_count_off_the_tile_multiple_is_refused", check_a_token_count_off_the_tile_multiple_is_refused
     )

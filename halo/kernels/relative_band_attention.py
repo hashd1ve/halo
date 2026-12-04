@@ -2,9 +2,11 @@
 the compact relative logits it reads. The logits ``[heads, tokens, extent + 1]`` hold, in column ``c`` of query
 ``q``'s row, the logit of distance ``extent - c``, so a query's logits over consecutive keys sit at consecutive
 addresses, ``q * extent + k + extent``: each tile's bias loads as one aligned rectangle, where FlexAttention's
-``score_mod`` gathers it per score and adds its gradient atomically. Queries, keys and values are token-major."""
+``score_mod`` gathers it per score and adds its gradient atomically. A full layer's keys past the extent run on FA3."""
 
 from __future__ import annotations
+
+import functools
 
 import torch
 import triton
@@ -349,78 +351,222 @@ def _band_logits_bwd_kernel(
     )
 
 
+def _shape(query: torch.Tensor, key: torch.Tensor, bias: torch.Tensor) -> dict:
+    heads, head_dim = query.shape[1:]
+    return {"HEADS": heads, "GROUP": heads // key.shape[1], "EXTENT": bias.shape[-1] - 1, "HEAD_DIM": head_dim}
+
+
+def _band_forward(query, key, value, bias, sinks, first, valid, scale):
+    """The band kernel's output and natural-log normalizer, sinks folded in when given."""
+    n_tokens, heads, _ = query.shape
+    out = torch.empty_like(query)
+    lse = torch.empty((heads, n_tokens), device=query.device, dtype=torch.float32)
+    _band_attention_fwd_kernel[(n_tokens // _FWD["BLOCK_M"], heads)](
+        query,
+        key,
+        value,
+        bias,
+        lse if sinks is None else sinks,
+        first,
+        valid,
+        out,
+        lse,
+        n_tokens,
+        scale * _LOG2E,
+        **_shape(query, key, bias),
+        **_FWD,
+        SINKS=sinks is not None,
+    )
+    return out, lse
+
+
+def _band_backward(query, key, value, bias, sinks, first, valid, out, lse, grad_out, grad_lse, scale, bias_grad):
+    """The band's gradients of queries, keys, values and logits, and the sinks', given the attention's output and
+    normalizer over every key and sink it reaches: a score's gradient needs no more of the call that produced them."""
+    n_tokens, heads, head_dim = query.shape
+    delta = torch.empty_like(lse)
+    grad_sinks = lse if sinks is None else torch.empty_like(lse)
+    _band_attention_delta_kernel[(n_tokens // _DELTA_BLOCK, heads)](
+        out,
+        grad_out,
+        lse,
+        lse if grad_lse is None else grad_lse.contiguous(),
+        lse if sinks is None else sinks,
+        delta,
+        grad_sinks,
+        n_tokens,
+        HEADS=heads,
+        HEAD_DIM=head_dim,
+        BLOCK=_DELTA_BLOCK,
+        LSE_GRAD=grad_lse is not None,
+        SINKS=sinks is not None,
+    )
+    grad_query, grad_key, grad_value = (torch.empty_like(t) for t in (query, key, value))
+    grad_bias = torch.zeros_like(bias) if bias_grad else bias
+    common = (query, key, value, bias, first, valid, grad_out, lse, delta)
+    scales = (n_tokens, scale * _LOG2E, scale)
+    shape = _shape(query, key, bias)
+    _band_attention_dq_kernel[(n_tokens // _DQ["BLOCK_M"], heads)](
+        *common, grad_query, grad_bias, *scales, **shape, **_DQ, BIAS_GRAD=bias_grad
+    )
+    _band_attention_dkv_kernel[(n_tokens // _DKV["BLOCK_N"], key.shape[1])](
+        *common, grad_key, grad_value, *scales, **shape, **_DKV
+    )
+    return (
+        grad_query,
+        grad_key,
+        grad_value,
+        grad_bias if bias_grad else None,
+        None if sinks is None else grad_sinks.to(sinks.dtype),
+    )
+
+
 class _RelativeBandAttention(torch.autograd.Function):
     @staticmethod
     def forward(ctx, query, key, value, bias, sinks, first, valid, scale):
-        n_tokens, heads, head_dim = query.shape
-        shape = {"HEADS": heads, "GROUP": heads // key.shape[1], "EXTENT": bias.shape[-1] - 1, "HEAD_DIM": head_dim}
-        out = torch.empty_like(query)
-        lse = torch.empty((heads, n_tokens), device=query.device, dtype=torch.float32)
-        has_sinks = sinks is not None
-        _band_attention_fwd_kernel[(n_tokens // _FWD["BLOCK_M"], heads)](
-            query,
-            key,
-            value,
-            bias,
-            sinks if has_sinks else lse,
-            first,
-            valid,
-            out,
-            lse,
-            n_tokens,
-            scale * _LOG2E,
-            **shape,
-            **_FWD,
-            SINKS=has_sinks,
-        )
+        out, lse = _band_forward(query, key, value, bias, sinks, first, valid, scale)
         ctx.save_for_backward(query, key, value, bias, sinks, first, valid, out, lse)
-        ctx.scale, ctx.shape = scale, shape
+        ctx.scale = scale
         return out, lse
 
     @staticmethod
     def backward(ctx, grad_out, grad_lse):
         query, key, value, bias, sinks, first, valid, out, lse = ctx.saved_tensors
-        n_tokens, heads, head_dim = query.shape
-        grad_out = grad_out.contiguous()
-        has_sinks = sinks is not None
-        delta = torch.empty_like(lse)
-        grad_sinks = torch.empty_like(lse) if has_sinks else lse
-        _band_attention_delta_kernel[(n_tokens // _DELTA_BLOCK, heads)](
+        grads = _band_backward(
+            query,
+            key,
+            value,
+            bias,
+            sinks,
+            first,
+            valid,
             out,
-            grad_out,
             lse,
-            lse if grad_lse is None else grad_lse.contiguous(),
-            sinks if has_sinks else lse,
-            delta,
-            grad_sinks,
-            n_tokens,
-            HEADS=heads,
-            HEAD_DIM=head_dim,
-            BLOCK=_DELTA_BLOCK,
-            LSE_GRAD=grad_lse is not None,
-            SINKS=has_sinks,
+            grad_out.contiguous(),
+            grad_lse,
+            ctx.scale,
+            ctx.needs_input_grad[3],
         )
-        bias_grad = ctx.needs_input_grad[3]
-        grad_query, grad_key, grad_value = (torch.empty_like(t) for t in (query, key, value))
-        grad_bias = torch.zeros_like(bias) if bias_grad else bias
-        common = (query, key, value, bias, first, valid, grad_out, lse, delta)
-        scales = (n_tokens, ctx.scale * _LOG2E, ctx.scale)
-        _band_attention_dq_kernel[(n_tokens // _DQ["BLOCK_M"], heads)](
-            *common, grad_query, grad_bias, *scales, **ctx.shape, **_DQ, BIAS_GRAD=bias_grad
-        )
-        _band_attention_dkv_kernel[(n_tokens // _DKV["BLOCK_N"], key.shape[1])](
-            *common, grad_key, grad_value, *scales, **ctx.shape, **_DKV
-        )
-        return (
-            grad_query,
-            grad_key,
-            grad_value,
-            grad_bias if bias_grad else None,
-            grad_sinks.to(sinks.dtype) if has_sinks else None,
+        return *grads, None, None, None
+
+
+@functools.cache
+def _flash_attention_3():
+    """FA3's interface on a Hopper GPU that imports it, else None."""
+    if not torch.cuda.is_available() or torch.cuda.get_device_capability()[0] != 9:
+        return None
+    try:
+        import flash_attn_interface  # noqa: PLC0415 — optional, Hopper-only dependency
+    except ImportError:
+        return None
+    return flash_attn_interface
+
+
+class _SplitBandAttention(torch.autograd.Function):
+    """A full layer: the band on the kernel, the keys at least the extent back on FA3 over each document's queries
+    from its extent on, and the sinks, merged through their normalizers. Both backwards read the merged output and
+    normalizer, so neither differentiates through a part's normalizer."""
+
+    @staticmethod
+    def forward(ctx, query, key, value, bias, sinks, first, valid, scale, far):
+        q_index, k_index, cu_seqlens, max_seqlen = far
+        near, near_lse = _band_forward(query, key, value, bias, None, first, valid, scale)
+        flash = _flash_attention_3()
+        far_query, far_key, far_value = query[q_index], key[k_index], value[k_index]
+        far_out, far_lse, *_ = flash._flash_attn_forward(
+            far_query,
+            far_key,
+            far_value,
             None,
             None,
             None,
+            None,
+            cu_seqlens,
+            cu_seqlens,
+            None,
+            None,
+            None,
+            max_seqlen,
+            max_seqlen,
+            None,
+            None,
+            None,
+            None,
+            None,
+            None,
+            None,
+            None,
+            None,
+            scale,
+            True,
+            -1,
+            -1,
+            0,
+            0.0,
+            True,
+            None,
+            1,
+            None,
+            0,
         )
+        total = torch.logaddexp(near_lse, sinks.float())
+        total[:, q_index] = torch.logaddexp(total[:, q_index], far_lse)
+        out = near.float() * torch.exp(near_lse - total).t().unsqueeze(-1)
+        out[q_index] += far_out.float() * torch.exp(far_lse - total[:, q_index]).t().unsqueeze(-1)
+        out = out.to(query.dtype)
+        ctx.save_for_backward(query, key, value, bias, sinks, first, valid, out, total, q_index, k_index, cu_seqlens)
+        ctx.scale, ctx.max_seqlen = scale, max_seqlen
+        return out
+
+    @staticmethod
+    def backward(ctx, grad_out):
+        query, key, value, bias, sinks, first, valid, out, total, q_index, k_index, cu_seqlens = ctx.saved_tensors
+        grad_out = grad_out.contiguous()
+        grad_query, grad_key, grad_value, grad_bias, grad_sinks = _band_backward(
+            query,
+            key,
+            value,
+            bias,
+            sinks,
+            first,
+            valid,
+            out,
+            total,
+            grad_out,
+            None,
+            ctx.scale,
+            ctx.needs_input_grad[3],
+        )
+        far_query, far_key, far_value = query[q_index], key[k_index], value[k_index]
+        grads = [torch.empty_like(t) for t in (far_query, far_key, far_value)]
+        _flash_attention_3()._flash_attn_backward(
+            grad_out[q_index],
+            far_query,
+            far_key,
+            far_value,
+            out[q_index],
+            total[:, q_index].contiguous(),
+            cu_seqlens,
+            cu_seqlens,
+            None,
+            None,
+            ctx.max_seqlen,
+            ctx.max_seqlen,
+            *grads,
+            ctx.scale,
+            True,
+            -1,
+            -1,
+            0.0,
+            # Deterministic: dq accumulates over key blocks in a fixed order, not by atomics, so a run repeats itself
+            # and a batch gives each row's result to the bit.
+            True,
+            0,
+        )
+        grad_query.index_add_(0, q_index, grads[0])
+        grad_key.index_add_(0, k_index, grads[1])
+        grad_value.index_add_(0, k_index, grads[2])
+        return grad_query, grad_key, grad_value, grad_bias, grad_sinks, None, None, None, None
 
 
 class _RelativeBandLogits(torch.autograd.Function):
@@ -512,3 +658,29 @@ def warm_relative_band_logits(
     proj = torch.zeros(rank, extent, device=device, dtype=proj_dtype)
     if uses_relative_band_logits(states, proj):
         relative_band_logits(states, proj).sum().backward()
+
+
+def uses_far_attention(query: torch.Tensor) -> bool:
+    """Whether :func:`relative_band_split_attention` runs for ``query``: where :func:`uses_relative_band_attention`
+    does, on a Hopper GPU whose image imports FA3."""
+    return uses_relative_band_attention(query) and _flash_attention_3() is not None
+
+
+def relative_band_split_attention(
+    query: torch.Tensor,
+    key: torch.Tensor,
+    value: torch.Tensor,
+    bias: torch.Tensor,
+    first: torch.Tensor,
+    valid: torch.Tensor,
+    scale: float,
+    sinks: torch.Tensor,
+    far: tuple[torch.Tensor, torch.Tensor, torch.Tensor, int],
+) -> torch.Tensor:
+    """A full layer's attention, its sinks included: :func:`relative_band_attention` over the band ``first`` gives,
+    and the keys at least the extent back on FA3. ``far`` lays out that part as FA3's varlen call takes it: the query
+    rows from each document's extent on, the key rows up to its end less the extent (int64 ``[far tokens]`` each), the
+    int32 cumulative lengths and the longest. Returns the output at ``query``'s dtype."""
+    if query.shape[0] % ROW_MULTIPLE:
+        raise ValueError(f"relative_band_attention takes a multiple of {ROW_MULTIPLE} tokens, got {query.shape[0]}")
+    return _SplitBandAttention.apply(query, key, value, bias, sinks, first, valid, scale, far)

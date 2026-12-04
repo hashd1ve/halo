@@ -17,7 +17,13 @@ from torch.nn.attention.flex_attention import AuxRequest, BlockMask, create_bloc
 from transformers.masking_utils import ALL_MASK_ATTENTION_FUNCTIONS, eager_mask, flash_attention_mask
 from transformers.modeling_utils import ALL_ATTENTION_FUNCTIONS
 
-from halo.kernels.relative_band_attention import ROW_MULTIPLE, relative_band_attention, uses_relative_band_attention
+from halo.kernels.relative_band_attention import (
+    ROW_MULTIPLE,
+    relative_band_attention,
+    relative_band_split_attention,
+    uses_far_attention,
+    uses_relative_band_attention,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -141,6 +147,31 @@ def _row_reach(
         return first, valid
 
     return _cached(position_ids, padding_mask, ("reach", window, batch, length, row_length), build)
+
+
+def _far_rows(
+    position_ids: torch.Tensor, batch: int, length: int, row_length: int, extent: int
+) -> tuple[torch.Tensor, torch.Tensor, torch.Tensor, int] | None:
+    """A full layer's far part over the rows end to end as FA3's varlen call takes it: per document longer than the
+    extent, its queries from the extent on and its keys up to its end less the extent, the cumulative lengths and the
+    longest; None when no document is longer. One host read of the document starts per forward, kept on
+    ``position_ids``."""
+
+    def build():
+        first, _ = _row_reach(position_ids, None, None, batch, length, row_length)
+        starts = torch.nonzero(first == torch.arange(row_length, device=first.device)).flatten().tolist()
+        ends = [*starts[1:], row_length]
+        documents = [(start, end) for start, end in zip(starts, ends, strict=True) if end - start > extent]
+        if not documents:
+            return None
+        device = first.device
+        q_index = torch.cat([torch.arange(start + extent, end) for start, end in documents]).to(device)
+        k_index = torch.cat([torch.arange(start, end - extent) for start, end in documents]).to(device)
+        lengths = [end - start - extent for start, end in documents]
+        cu_seqlens = torch.tensor([0, *itertools.accumulate(lengths)], dtype=torch.int32, device=device)
+        return q_index, k_index, cu_seqlens, max(lengths)
+
+    return _cached(position_ids, None, ("far", batch, length, row_length, extent), build)
 
 
 def _block_mask(
@@ -297,8 +328,9 @@ def _frozen_as_leaves(*tensors: torch.Tensor) -> tuple[bool, tuple[torch.Tensor,
 def _band_attention(query, key, value, position_bias, sinks, position_ids, padding_mask, scaling, window, split):
     """The attention on the band kernel over the rows end to end, read in the token-major memory the layers'
     projections write (``[batch, q_len, heads, dim]``, handed over as transposed views) and the logits' head-major one:
-    a sliding layer with its sinks folded into the kernel, or a full layer's near part, merged with its far part on
-    FlexAttention through their normalizers before the sinks. Returns ``[batch, q_len, heads, dim]``."""
+    a sliding layer with its sinks folded into the kernel; a full layer's band with its far part on FA3 where it
+    imports and no token is padded, else on FlexAttention, merged through their normalizers before the sinks.
+    Returns ``[batch, q_len, heads, dim]``."""
     batch, heads, length, head_dim = query.shape
     extent = position_bias.shape[-1] - 1
     total = batch * length
@@ -315,6 +347,13 @@ def _band_attention(query, key, value, position_bias, sinks, position_ids, paddi
     )
     first, valid = _row_reach(position_ids, padding_mask, window, batch, length, row_length)
     with torch.set_grad_enabled(records_grad), torch.autocast(query.device.type, enabled=False):
+        if split and padding_mask is None and uses_far_attention(query):
+            far = _far_rows(position_ids, batch, length, row_length, extent)
+            if far is not None:
+                out = relative_band_split_attention(query, key, value, bias, first, valid, scaling, sink, far)
+                return out[:total].view(batch, length, heads, head_dim)
+            # No document reaches past the extent: the band is the whole layer.
+            split = False
         if not split:
             out, _ = relative_band_attention(query, key, value, bias, first, valid, scaling, sink)
             return out[:total].view(batch, length, heads, head_dim)
