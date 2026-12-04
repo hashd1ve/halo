@@ -10,6 +10,7 @@ import argparse
 import json
 import statistics
 import time
+from collections.abc import Iterator
 from pathlib import Path
 
 import torch
@@ -67,7 +68,8 @@ def _split_reply(ids: list[int], header: list[int], stops: set[int]) -> tuple[in
     return len(ids), []
 
 
-def generate(model, tokenizer, problems: list[dict], effort: str, seed: int, args) -> list[dict]:
+def generate(model, tokenizer, problems: list[dict], effort: str, seed: int, args) -> Iterator[dict]:
+    """Each task's scored reply, batch by batch."""
     # A reply's final message opens with <|channel|>final<|message|>.
     header = tokenizer.encode("<|channel|>final<|message|>", add_special_tokens=False)
     stops = {tokenizer.convert_tokens_to_ids(token) for token in _STOPS}
@@ -81,7 +83,6 @@ def generate(model, tokenizer, problems: list[dict], effort: str, seed: int, arg
         for problem in problems
     ]
     order = sorted(range(len(problems)), key=lambda index: len(prompts[index]))
-    rows = []
     torch.manual_seed(seed)
     for batch_index, first in enumerate(range(0, len(order), args.batch_size)):
         batch = order[first : first + args.batch_size]
@@ -106,21 +107,18 @@ def generate(model, tokenizer, problems: list[dict], effort: str, seed: int, arg
             generated = output[row, inputs["input_ids"].shape[1] :].tolist()
             reasoning_tokens, final = _split_reply(generated, header, stops)
             content = tokenizer.decode(final, skip_special_tokens=True)
-            rows.append(
-                {
-                    "id": problems[index]["id"],
-                    "effort": effort,
-                    "seed": seed,
-                    "passes": getattr(model.config, "loop_num_passes", 1),
-                    "batch": batch_index,
-                    "batch_seconds": seconds,
-                    "generated_tokens": next((i for i, t in enumerate(generated) if t in stops), len(generated)),
-                    "reasoning_tokens": reasoning_tokens,
-                    "content": content,
-                    "correct": is_correct(content, problems[index]["answer"]),
-                }
-            )
-    return rows
+            yield {
+                "id": problems[index]["id"],
+                "effort": effort,
+                "seed": seed,
+                "passes": getattr(model.config, "loop_num_passes", 1),
+                "batch": batch_index,
+                "batch_seconds": seconds,
+                "generated_tokens": next((i for i, t in enumerate(generated) if t in stops), len(generated)),
+                "reasoning_tokens": reasoning_tokens,
+                "content": content,
+                "correct": is_correct(content, problems[index]["answer"]),
+            }
 
 
 def summarize(rows: list[dict]) -> list[dict]:
@@ -181,6 +179,7 @@ def main() -> None:
                 for row in generate(model, tokenizer, problems, effort, seed, args):
                     rows.append(row)
                     out.write(json.dumps(row) + "\n")
+                    out.flush()
     summary = summarize(rows)
     args.out.with_suffix(".summary.json").write_text(json.dumps(summary, indent=2))
     for line in summary:
