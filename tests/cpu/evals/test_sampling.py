@@ -51,6 +51,17 @@ def test_requests_carry_system_prompt_seed_and_tools():
     assert replies[0]["content"] == "reply" and replies[0]["tool_calls"] == [] and replies[0]["completion_tokens"] == 3
 
 
+def test_an_item_with_its_own_system_message_keeps_it():
+    client = _EchoClient()
+    item = {
+        "id": "c",
+        "messages": [{"role": "system", "content": "OWN"}, {"role": "user", "content": "x"}],
+        "max_tokens": 8,
+    }
+    asyncio.run(sample_replies(client, "m", [item], [0], "SYSTEM", 0.15))
+    assert [message["content"] for message in client.requests[0]["messages"]] == ["OWN", "x"]
+
+
 def test_a_taken_port_is_refused_before_any_server_starts(tmp_path):
     with socket.socket() as listener:
         listener.bind(("127.0.0.1", 0))

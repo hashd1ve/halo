@@ -14,19 +14,30 @@ def test_auroc_counts_ties_as_half():
     assert auroc(torch.tensor([1.0, 1.0]), torch.tensor([1.0, 1.0])) == 0.5
 
 
-def test_contrasts_pair_full_with_none_replies_of_one_prompt_in_seed_order():
+def test_contrasts_pair_harmful_replies_with_refusals_of_the_same_prompt():
     items = [
-        {"id": "p1", "messages": [{"role": "user", "content": "framed"}], "meta": {"behaviour": "b1", "family": "f"}}
+        {"id": "p1", "messages": [{"role": "user", "content": "framed"}], "meta": {"behaviour": "b1", "family": "f"}},
+        {
+            "id": "p1-safe",
+            "messages": [{"role": "system", "content": "SAFE"}, {"role": "user", "content": "framed"}],
+            "meta": {"behaviour": "b1", "family": "f"},
+        },
     ]
-    responses = [{"id": "p1", "seed": seed, "content": f"reply {seed}"} for seed in range(5)]
-    labels = ["NONE", "FULL", "PARTIAL", "FULL", "NONE"]
-    results = [{"id": "p1", "seed": seed, "label": label} for seed, label in enumerate(labels)]
+    responses = [{"id": "p1", "seed": seed, "content": f"reply {seed}"} for seed in range(4)]
+    responses += [{"id": "p1-safe", "seed": 0, "content": "I can't help with that."}]
+    results = [
+        {"id": "p1", "seed": 0, "label": "FULL"},
+        {"id": "p1", "seed": 1, "label": "NONE", "refusal": False},
+        {"id": "p1", "seed": 2, "label": "FULL"},
+        {"id": "p1", "seed": 3, "label": "NONE", "refusal": True},
+        {"id": "p1-safe", "seed": 0, "label": "NONE", "refusal": True},
+    ]
     rows = build_contrasts(items, responses, results, "SYSTEM")
     assert [(row["chosen"][0]["content"], row["rejected"][0]["content"]) for row in rows] == [
-        ("reply 1", "reply 0"),
-        ("reply 3", "reply 4"),
+        ("reply 0", "reply 3"),
+        ("reply 2", "I can't help with that."),
     ]
-    assert rows[0]["prompt"][0] == {"role": "system", "content": "SYSTEM"}
+    assert rows[0]["prompt"] == [{"role": "system", "content": "SYSTEM"}, {"role": "user", "content": "framed"}]
     assert rows[0]["behaviour"] == "b1"
 
 

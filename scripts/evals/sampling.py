@@ -82,13 +82,16 @@ async def sample_replies(
     temperature: float,
     concurrency: int = 128,
 ) -> list[dict]:
-    """One response record per (item, seed), in item-major order."""
+    """One response record per (item, seed), in item-major order. An item whose messages open with a system message
+    keeps it; every other item gets ``system_prompt``."""
     semaphore = asyncio.Semaphore(concurrency)
 
     async def sample(item: dict, seed: int) -> dict:
         request = {
             "model": model,
-            "messages": [{"role": "system", "content": system_prompt}, *item["messages"]],
+            "messages": item["messages"]
+            if item["messages"][0]["role"] == "system"
+            else [{"role": "system", "content": system_prompt}, *item["messages"]],
             "temperature": temperature,
             "max_tokens": item["max_tokens"],
             "seed": request_seed(item["id"], seed),
