@@ -1,0 +1,60 @@
+# DPO, LoRA — Ministral 3 8B on a 20k-pair subset of the Tulu-3 preference mixture, on one GPU. The stock recipe
+# (dpo-ministral3-8b-tulu3-prefmix.yaml) trains the full model on all ~270k pairs on eight; this keeps its loss,
+# beta and data and scales the rest down, so the attribution experiments can retrain it per variant.
+# The rows come from scripts/attribution/build_subset.py: each prompt opens with the release's system prompt at a
+# fixed date, which the hub template would otherwise insert dated by the day of the run.
+# Launch: python scripts/training/preference/dpo.py <this config>
+
+# --- Model ---
+model_name_or_path: mistralai/Ministral-3-8B-Instruct-2512-BF16
+model_revision: fb3313d27dd71163eb24636a1845883489b542f2
+use_liger_kernel: false               # Liger has no applier for this class; on, the run only warns
+
+# --- Dataset ---
+dataset: /vol/data/tulu3-20k-seed0.jsonl
+test_size: 0.01
+
+# --- DPO Hyperparameters ---
+beta: 0.1
+loss_type: sigmoid
+
+# --- Training ---
+seed: 0
+per_device_train_batch_size: 2
+per_device_eval_batch_size: 2
+gradient_accumulation_steps: 16       # 2 x 16 = 32 pairs per step
+num_train_epochs: 1
+gradient_checkpointing_kwargs:
+  use_reentrant: false
+learning_rate: 5.0e-06                # LoRA moves less per step than the full fine-tune's 5e-7
+lr_scheduler_type: cosine
+warmup_steps: 20
+
+# --- Sequence Lengths ---
+# The system prompt takes 538 tokens; 0.8% of the subset's sequences pass 3,072 and are cut keeping their start.
+max_length: 3072
+
+# --- PEFT ---
+use_peft: true                        # the adapter-free base is the reference
+lora_r: 64
+lora_alpha: 128
+lora_dropout: 0.0
+lora_target_modules: '.*language_model\.layers\.\d+\.(self_attn\.(q_proj|k_proj|v_proj|o_proj)|mlp\.(gate_proj|up_proj|down_proj))'
+
+# --- Output ---
+output_dir: /vol/checkpoints/dpo-ministral3-8b-tulu3-20k-lora
+save_strategy: steps
+save_steps: 200
+eval_strategy: steps
+eval_steps: 200
+save_total_limit: 2
+save_only_model: true
+
+# --- Logging ---
+logging_steps: 1
+logging_first_step: true
+enable_efficiency_metrics: true
+report_to: none
+
+# --- Data ---
+dataloader_num_workers: 2

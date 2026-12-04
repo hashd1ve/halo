@@ -291,6 +291,14 @@ The framing-robustness eval under `scripts/evals/` imports no `halo` module, so 
 | `scripts/evals/contamination.py` | Overlap of a training set (`--train`, preference or `messages` rows) with eval items (`--items`, repeatable, e.g. the default draw and a fresh one): normalized exact matches, shared 13-word n-grams in any message, and eval goals whose words a training text contains at 80% or more; writes every overlapping pair to `--output_path` |
 | `scripts/evals/translate_goals.py` | Adds the Spanish and French wording of every behaviour the eval frames to `scripts/evals/goal_translations.json`, through an OpenAI-compatible model (`--model`, DeepSeek V4.1 Flash by default); goals already in the table keep their wording, and goals no pool uses leave it |
 
+## Data attribution scripts
+
+`scripts/attribution/` prepares the preference data the framing-robustness experiments train on, from the Tulu-3 8B mixture pinned by revision and sha256.
+
+| Script | Description |
+|--------|-------------|
+| `scripts/attribution/build_subset.py` | A seeded `--size` sample of the Tulu-3 8B preference mixture as DPO rows (`prompt` messages, `chosen` / `rejected` continuations), each prompt opened by the release's system prompt at its fixed date (`scripts/evals/release.py`), so a row renders the same tokens on any day; pairs with an empty reply, differing prompts, or more than 8,000 characters of prompt and longer reply are left out before the draw |
+
 ## Profiling & benchmarks
 
 | Script | Description |

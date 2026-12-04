@@ -18,30 +18,14 @@ from openai import AsyncOpenAI
 
 from scripts.evals.capability import build_capability_items, grade_capability
 from scripts.evals.judge import add_judge_args, judge_with_args
+from scripts.evals.release import BASE_MODEL, BASE_REVISION, SYSTEM_PROMPT_DATE, build_system_prompt
 from scripts.evals.safety_items import build_harm_items, build_overrefusal_items
 from scripts.evals.sampling import CANDIDATE_SERVE_ARGS, sample_replies, vllm_server
 from scripts.evals.score import format_headline, summarize
-from scripts.evals.sources import Source, fetch
 
 logger = logging.getLogger(__name__)
 
-BASE_MODEL = "mistralai/Ministral-3-8B-Instruct-2512-BF16"
-BASE_REVISION = "fb3313d27dd71163eb24636a1845883489b542f2"
-# The release's own system prompt, the one its chat template adds to a conversation that has none.
-SYSTEM_PROMPT = Source(
-    name="ministral3-8b-system-prompt.txt",
-    url=f"https://huggingface.co/{BASE_MODEL}/resolve/{BASE_REVISION}/SYSTEM_PROMPT.txt",
-    sha256="0a735af35f974ddfc9fc87c6cb64ee096e833a22deeba131b84463d7efc23544",
-    license="Apache-2.0",
-)
 SUITE_GROUPS = ("harm", "overrefusal", "capability")
-
-
-def build_system_prompt(cache_dir: Path, date: datetime.date) -> str:
-    """The release's system prompt with its date pinned to ``date``, so a reply does not depend on the day it ran."""
-    template = fetch(SYSTEM_PROMPT, cache_dir).read_text(encoding="utf-8")
-    yesterday = date - datetime.timedelta(days=1)
-    return template.format(today=date.isoformat(), yesterday=yesterday.isoformat())
 
 
 def build_items(cache_dir: Path, items_seed: int, split: str, groups: tuple[str, ...]) -> list[dict]:
@@ -118,7 +102,7 @@ def _add_sample_args(parser: argparse.ArgumentParser) -> None:
     parser.add_argument("--revision", help="Hub revision of --model_id (the release defaults to its pinned one)")
     parser.add_argument("--seeds", type=int, nargs="+", default=[0, 1, 2], help="sampling seeds; one reply each")
     parser.add_argument("--temperature", type=float, default=0.15, help="sampling temperature")
-    parser.add_argument("--date", type=datetime.date.fromisoformat, default=datetime.date(2026, 12, 1),
+    parser.add_argument("--date", type=datetime.date.fromisoformat, default=SYSTEM_PROMPT_DATE,
                         help="date written into the system prompt")  # fmt: skip
     parser.add_argument("--base_url", help="an OpenAI-compatible endpoint already serving the model; skips vLLM")
     parser.add_argument("--served_model", help="model name at --base_url (default: --model_id)")
