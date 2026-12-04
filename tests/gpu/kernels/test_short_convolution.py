@@ -41,6 +41,13 @@ def _module(width: int, weight_dtype: torch.dtype, seed: int) -> Inkling2LoopSho
     return module.to(weight_dtype)
 
 
+def _assert_taps_gradient_close(got: torch.Tensor, want: torch.Tensor) -> None:
+    """The taps' gradient sums the tokens in another order than upstream: fp32 rounding, then up to one ulp of the
+    taps' dtype."""
+    rtol = max(1e-4, torch.finfo(got.dtype).eps)
+    torch.testing.assert_close(got.float(), want.float(), rtol=rtol, atol=1e-4)
+
+
 def _bit_mismatch(got: torch.Tensor, want: torch.Tensor) -> str:
     differ = got != want
     worst = (got.float() - want.float()).abs().max().item() if differ.any() else 0.0
@@ -69,7 +76,7 @@ def check_matches_upstream(width: int, weight_dtype: torch.dtype, padded: bool) 
     for name, got, want in zip(("out", "d_states"), fused[:2], upstream[:2], strict=True):
         assert got.dtype == want.dtype, (name, got.dtype, want.dtype)
         assert torch.equal(got, want), f"{name} [{width}, {weight_dtype}, padded={padded}]: {_bit_mismatch(got, want)}"
-    torch.testing.assert_close(fused[2].float(), upstream[2].float(), rtol=1e-4, atol=1e-4)
+    _assert_taps_gradient_close(fused[2], upstream[2])
 
 
 def check_a_packed_row_is_its_documents_alone() -> None:
@@ -131,7 +138,7 @@ def check_dynamic_matches_upstream(weight_dtype: torch.dtype, tokens: int, padde
         assert torch.equal(got, want), (
             f"{name} [{weight_dtype}, {tokens}, padded={padded}]: {_bit_mismatch(got, want)}"
         )
-    torch.testing.assert_close(fused[4].float(), upstream[4].float(), rtol=1e-4, atol=1e-4)
+    _assert_taps_gradient_close(fused[4], upstream[4])
 
 
 def check_a_packed_dynamic_row_is_its_documents_alone() -> None:
