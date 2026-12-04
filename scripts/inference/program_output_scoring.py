@@ -1,5 +1,5 @@
 #!/usr/bin/env python
-"""Program-output scoring shared by the transformers and vLLM evals: the tasks (a split file or CRUXEval-O), a harmony
+"""Program-output scoring shared by the transformers and vLLM evals: the tasks (a split file or a Hub benchmark), a harmony
 reply split into its reasoning and final message, and the per-effort summary of scored rows."""
 
 import json
@@ -15,18 +15,26 @@ HARMONY_STOPS = ("<|return|>", "<|call|>")
 FINAL_HEADER = "<|channel|>final<|message|>"
 
 
-def load_problems(problems: Path | None, limit: int | None) -> list[dict]:
-    """A split written by ``generate_program_output.py``, or CRUXEval-O's 800 tasks when ``problems`` is None."""
+# Hub benchmarks of the same task, each a test split with a row's call and expected output.
+HUB_BENCHMARKS = {
+    "cruxeval": ("cruxeval-org/cruxeval", lambda row: f"f({row['input']})"),
+    "lcb_execution": ("livecodebench/execution-v2", lambda row: row["input"]),
+}
+
+
+def load_problems(problems: Path | None, limit: int | None, benchmark: str | None = None) -> list[dict]:
+    """A split written by ``generate_program_output.py``, or a ``HUB_BENCHMARKS`` test split: CRUXEval-O's 800 tasks,
+    LiveCodeBench's 479 code-execution tasks."""
     if problems is not None:
         return [json.loads(line) for line in problems.open()][:limit]
-    rows = load_dataset("cruxeval-org/cruxeval", split="test")
+    name, call = HUB_BENCHMARKS[benchmark]
     return [
         {
             "id": row["id"],
-            "prompt": PROMPT_TEMPLATE.format(code=row["code"], call=f"f({row['input']})"),
+            "prompt": PROMPT_TEMPLATE.format(code=row["code"], call=call(row)),
             "answer": row["output"],
         }
-        for row in rows
+        for row in load_dataset(name, split="test")
     ][:limit]
 
 

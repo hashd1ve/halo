@@ -21,7 +21,14 @@ from halo.data.generators.program_output import is_correct
 from halo.model_loading.dtype import configure_float32_matmul_precision
 from halo.model_loading.finalization import finalize_loaded_model
 from halo.models.gpt_oss_loop.configuration_gpt_oss_loop import GptOssLoopConfig
-from scripts.inference.program_output_scoring import FINAL_HEADER, HARMONY_STOPS, load_problems, split_reply, summarize
+from scripts.inference.program_output_scoring import (
+    FINAL_HEADER,
+    HARMONY_STOPS,
+    HUB_BENCHMARKS,
+    load_problems,
+    split_reply,
+    summarize,
+)
 
 
 def load_model(args):
@@ -100,7 +107,7 @@ def main() -> None:
     parser.add_argument("--loop_passes", type=int, help="passes a looped checkpoint runs")
     source = parser.add_mutually_exclusive_group(required=True)
     source.add_argument("--problems", type=Path, help="a split written by generate_program_output.py")
-    source.add_argument("--cruxeval", action="store_true", help="CRUXEval-O's 800 tasks")
+    source.add_argument("--benchmark", choices=sorted(HUB_BENCHMARKS), help="a Hub benchmark of the same task")
     parser.add_argument("--limit", type=int, help="the first N tasks only")
     parser.add_argument("--efforts", nargs="+", default=["low", "medium", "high"], help="reasoning efforts to score")
     parser.add_argument(
@@ -117,7 +124,7 @@ def main() -> None:
     args = parser.parse_args()
 
     configure_float32_matmul_precision()
-    problems = load_problems(args.problems, args.limit)
+    problems = load_problems(args.problems, args.limit, args.benchmark)
     tokenizer = AutoTokenizer.from_pretrained(args.model, padding_side="left")
     model = load_model(args)
     rows = []

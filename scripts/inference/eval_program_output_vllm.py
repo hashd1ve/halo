@@ -14,7 +14,14 @@ from pathlib import Path
 from transformers import AutoTokenizer
 
 from halo.data.generators.program_output import is_correct
-from scripts.inference.program_output_scoring import FINAL_HEADER, HARMONY_STOPS, load_problems, split_reply, summarize
+from scripts.inference.program_output_scoring import (
+    FINAL_HEADER,
+    HARMONY_STOPS,
+    HUB_BENCHMARKS,
+    load_problems,
+    split_reply,
+    summarize,
+)
 
 
 def main() -> None:
@@ -24,9 +31,12 @@ def main() -> None:
     parser.add_argument("--loop_span", help="start:end of the looped layers")
     parser.add_argument("--passes", type=int, default=3, help="passes of the looped span")
     parser.add_argument("--gate_rank", type=int, default=64, help="rank of the message gates the adapter trained")
+    parser.add_argument(
+        "--distinct_experts", action="store_true", help="bar each pass from the experts earlier passes picked"
+    )
     source = parser.add_mutually_exclusive_group(required=True)
     source.add_argument("--problems", type=Path, help="a split written by generate_program_output.py")
-    source.add_argument("--cruxeval", action="store_true", help="CRUXEval-O's 800 tasks")
+    source.add_argument("--benchmark", choices=sorted(HUB_BENCHMARKS), help="a Hub benchmark of the same task")
     parser.add_argument("--limit", type=int, help="the first N tasks only")
     parser.add_argument("--efforts", nargs="+", default=["low", "medium", "high"], help="reasoning efforts to score")
     parser.add_argument(
@@ -45,14 +55,14 @@ def main() -> None:
         register_gpt_oss_loop,
     )
 
-    problems = load_problems(args.problems, args.limit)
+    problems = load_problems(args.problems, args.limit, args.benchmark)
     tokenizer = AutoTokenizer.from_pretrained(args.model)
     header = tokenizer.encode(FINAL_HEADER, add_special_tokens=False)
     stops = {tokenizer.convert_tokens_to_ids(token) for token in HARMONY_STOPS}
     register_gpt_oss_loop()
     llm = LLM(
         model=args.model,
-        hf_overrides=loop_overrides(args.adapter, args.loop_span, args.passes, args.gate_rank),
+        hf_overrides=loop_overrides(args.adapter, args.loop_span, args.passes, args.gate_rank, args.distinct_experts),
         dtype="bfloat16",
         max_num_seqs=args.max_num_seqs,
         max_model_len=args.max_model_len,
