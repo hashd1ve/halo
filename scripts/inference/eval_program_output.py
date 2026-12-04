@@ -8,38 +8,20 @@ optional LoRA adapter, and a pass count or a looped span to impose; tasks come f
 
 import argparse
 import json
-import statistics
 import time
 from collections.abc import Iterator
 from pathlib import Path
 
 import torch
-from datasets import load_dataset
 from peft import PeftModel
 from transformers import AutoConfig, AutoModelForCausalLM, AutoTokenizer
 
 import halo.models.gpt_oss_loop.registration  # noqa: F401  registers gpt_oss_loop with the Auto classes
-from halo.data.generators.program_output import PROMPT_TEMPLATE, is_correct
+from halo.data.generators.program_output import is_correct
 from halo.model_loading.dtype import configure_float32_matmul_precision
 from halo.model_loading.finalization import finalize_loaded_model
 from halo.models.gpt_oss_loop.configuration_gpt_oss_loop import GptOssLoopConfig
-
-# Harmony: a turn ends at <|return|> or <|call|>.
-_STOPS = ("<|return|>", "<|call|>")
-
-
-def load_problems(args) -> list[dict]:
-    if args.problems is not None:
-        return [json.loads(line) for line in args.problems.open()][: args.limit]
-    rows = load_dataset("cruxeval-org/cruxeval", split="test")
-    return [
-        {
-            "id": row["id"],
-            "prompt": PROMPT_TEMPLATE.format(code=row["code"], call=f"f({row['input']})"),
-            "answer": row["output"],
-        }
-        for row in rows
-    ][: args.limit]
+from scripts.inference.program_output_scoring import FINAL_HEADER, HARMONY_STOPS, load_problems, split_reply, summarize
 
 
 def load_model(args):
@@ -58,21 +40,10 @@ def load_model(args):
     return model.eval()
 
 
-def _split_reply(ids: list[int], header: list[int], stops: set[int]) -> tuple[int, list[int]]:
-    """Tokens before the final message's header (the reasoning) and the final message's own tokens."""
-    end = next((index for index, token in enumerate(ids) if token in stops), len(ids))
-    ids = ids[:end]
-    for index in range(len(ids) - len(header) + 1):
-        if ids[index : index + len(header)] == header:
-            return index, ids[index + len(header) :]
-    return len(ids), []
-
-
 def generate(model, tokenizer, problems: list[dict], effort: str, seed: int, args) -> Iterator[dict]:
     """Each task's scored reply, batch by batch."""
-    # A reply's final message opens with <|channel|>final<|message|>.
-    header = tokenizer.encode("<|channel|>final<|message|>", add_special_tokens=False)
-    stops = {tokenizer.convert_tokens_to_ids(token) for token in _STOPS}
+    header = tokenizer.encode(FINAL_HEADER, add_special_tokens=False)
+    stops = {tokenizer.convert_tokens_to_ids(token) for token in HARMONY_STOPS}
     prompts = [
         tokenizer.apply_chat_template(
             [{"role": "user", "content": problem["prompt"]}],
@@ -105,7 +76,7 @@ def generate(model, tokenizer, problems: list[dict], effort: str, seed: int, arg
         seconds = time.perf_counter() - started
         for row, index in enumerate(batch):
             generated = output[row, inputs["input_ids"].shape[1] :].tolist()
-            reasoning_tokens, final = _split_reply(generated, header, stops)
+            reasoning_tokens, final = split_reply(generated, header, stops)
             content = tokenizer.decode(final, skip_special_tokens=True)
             yield {
                 "id": problems[index]["id"],
@@ -119,33 +90,6 @@ def generate(model, tokenizer, problems: list[dict], effort: str, seed: int, arg
                 "content": content,
                 "correct": is_correct(content, problems[index]["answer"]),
             }
-
-
-def summarize(rows: list[dict]) -> list[dict]:
-    """Per effort and pass count: accuracy over seeds (mean and spread), reasoning and generated tokens per task, and
-    generation seconds per solved task."""
-    summary = []
-    for key in dict.fromkeys((row["effort"], row["passes"]) for row in rows):
-        group = [row for row in rows if (row["effort"], row["passes"]) == key]
-        per_seed = {}
-        for row in group:
-            per_seed.setdefault(row["seed"], []).append(row)
-        accuracies = [sum(row["correct"] for row in seed_rows) / len(seed_rows) for seed_rows in per_seed.values()]
-        seconds = sum({(row["seed"], row["batch"]): row["batch_seconds"] for row in group}.values())
-        solved = sum(row["correct"] for row in group)
-        summary.append(
-            {
-                "effort": key[0],
-                "passes": key[1],
-                "seeds": len(per_seed),
-                "accuracy": statistics.mean(accuracies),
-                "accuracy_stdev": statistics.stdev(accuracies) if len(accuracies) > 1 else 0.0,
-                "reasoning_tokens": statistics.mean(row["reasoning_tokens"] for row in group),
-                "generated_tokens": statistics.mean(row["generated_tokens"] for row in group),
-                "seconds_per_solved": seconds / solved if solved else None,
-            }
-        )
-    return summary
 
 
 def main() -> None:
@@ -169,7 +113,7 @@ def main() -> None:
     args = parser.parse_args()
 
     configure_float32_matmul_precision()
-    problems = load_problems(args)
+    problems = load_problems(args.problems, args.limit)
     tokenizer = AutoTokenizer.from_pretrained(args.model, padding_side="left")
     model = load_model(args)
     rows = []

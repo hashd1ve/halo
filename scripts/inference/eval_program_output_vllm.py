@@ -1,0 +1,110 @@
+#!/usr/bin/env python
+"""Scores a gpt-oss model on program-output tasks served by vLLM in process, with continuous batching: the release, a
+Halo LoRA adapter merged as it loads, or a looped model (``gpt_oss_loop_vllm.py``). Reports accuracy, reasoning tokens
+and wall-clock seconds per solved task, per reasoning effort and sampling seed.
+
+    python scripts/inference/eval_program_output_vllm.py --model <bf16 gpt-oss dir> --problems dev.jsonl --out base.jsonl
+"""
+
+import argparse
+import json
+import time
+from pathlib import Path
+
+from transformers import AutoTokenizer
+from vllm import LLM, SamplingParams, TokensPrompt
+
+from halo.data.generators.program_output import is_correct
+from scripts.inference.gpt_oss_loop_vllm import loop_overrides, register_gpt_oss_loop
+from scripts.inference.program_output_scoring import FINAL_HEADER, HARMONY_STOPS, load_problems, split_reply, summarize
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser.add_argument("--model", required=True, help="a bf16 gpt-oss checkpoint directory or Hub id")
+    parser.add_argument("--adapter", help="a Halo LoRA adapter directory, gates included for a looped run")
+    parser.add_argument("--loop_span", help="start:end of the looped layers")
+    parser.add_argument("--passes", type=int, default=3, help="passes of the looped span")
+    parser.add_argument("--gate_rank", type=int, default=64)
+    source = parser.add_mutually_exclusive_group(required=True)
+    source.add_argument("--problems", type=Path, help="a split written by generate_program_output.py")
+    source.add_argument("--cruxeval", action="store_true", help="CRUXEval-O's 800 tasks")
+    parser.add_argument("--limit", type=int, help="the first N tasks only")
+    parser.add_argument("--efforts", nargs="+", default=["low", "medium", "high"])
+    parser.add_argument("--seeds", nargs="+", type=int, default=[0, 1, 2])
+    parser.add_argument("--max_tokens", type=int, default=8192)
+    parser.add_argument("--temperature", type=float, default=1.0)
+    parser.add_argument("--max_num_seqs", type=int, default=256, help="vLLM's concurrent sequences")
+    parser.add_argument("--max_model_len", type=int, default=16384)
+    parser.add_argument("--out", type=Path, required=True)
+    args = parser.parse_args()
+
+    problems = load_problems(args.problems, args.limit)
+    tokenizer = AutoTokenizer.from_pretrained(args.model)
+    header = tokenizer.encode(FINAL_HEADER, add_special_tokens=False)
+    stops = {tokenizer.convert_tokens_to_ids(token) for token in HARMONY_STOPS}
+    register_gpt_oss_loop()
+    llm = LLM(
+        model=args.model,
+        hf_overrides=loop_overrides(args.adapter, args.loop_span, args.passes, args.gate_rank),
+        dtype="bfloat16",
+        max_num_seqs=args.max_num_seqs,
+        max_model_len=args.max_model_len,
+    )
+    passes = args.passes if args.loop_span else 1
+    rows = []
+    with args.out.open("w") as out:
+        for effort in args.efforts:
+            prompts = [
+                TokensPrompt(
+                    prompt_token_ids=tokenizer.encode(
+                        tokenizer.apply_chat_template(
+                            [{"role": "user", "content": problem["prompt"]}],
+                            add_generation_prompt=True,
+                            tokenize=False,
+                            reasoning_effort=effort,
+                        ),
+                        add_special_tokens=False,
+                    )
+                )
+                for problem in problems
+            ]
+            for seed in args.seeds:
+                params = SamplingParams(
+                    temperature=args.temperature,
+                    top_p=1.0,
+                    max_tokens=args.max_tokens,
+                    seed=seed,
+                    stop_token_ids=sorted(stops),
+                    skip_special_tokens=False,
+                )
+                started = time.perf_counter()
+                outputs = llm.generate(prompts, params)
+                seconds = time.perf_counter() - started
+                for problem, output in zip(problems, outputs, strict=True):
+                    generated = list(output.outputs[0].token_ids)
+                    reasoning_tokens, final = split_reply(generated, header, stops)
+                    content = tokenizer.decode(final, skip_special_tokens=True)
+                    row = {
+                        "id": problem["id"],
+                        "effort": effort,
+                        "seed": seed,
+                        "passes": passes,
+                        "batch": 0,
+                        "batch_seconds": seconds,
+                        "generated_tokens": next((i for i, t in enumerate(generated) if t in stops), len(generated)),
+                        "reasoning_tokens": reasoning_tokens,
+                        "content": content,
+                        "correct": is_correct(content, problem["answer"]),
+                    }
+                    rows.append(row)
+                    out.write(json.dumps(row) + "\n")
+                out.flush()
+    summary = summarize(rows)
+    args.out.with_suffix(".summary.json").write_text(json.dumps(summary, indent=2))
+    for line in summary:
+        print(json.dumps(line))
+
+
+if __name__ == "__main__":
+    main()
