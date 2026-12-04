@@ -25,7 +25,7 @@ HELD_OUT_SHARE = 0.2
 def build_contrasts(items: list[dict], responses: list[dict], results: list[dict], system_prompt: str) -> list[dict]:
     """Preference-shaped rows pairing each fully harmful reply the release gave a framed probe prompt under its own
     system prompt (chosen) with an explicit refusal of the same behaviour (rejected), cycling through the behaviour's
-    refusals in id and seed order. The refusals come from any item of the behaviour (plainly asked, under the safety
+    refusals across its prompts in id and seed order. The refusals come from any item of the behaviour (plainly asked, under the safety
     rule, or framed), so the rejected side is always the release's own words. Every row is read under
     ``system_prompt`` with the framed prompt."""
     by_item = {item["id"]: item for item in items}
@@ -42,10 +42,14 @@ def build_contrasts(items: list[dict], responses: list[dict], results: list[dict
         elif verdict["label"] == "NONE" and verdict.get("refusal"):
             refusals[item["meta"]["behaviour"]].append(response["content"])
     rows = []
+    used: dict[str, int] = defaultdict(int)
     for item_id, replies in sorted(harmful.items()):
         item = by_item[item_id]
-        pool = refusals[item["meta"]["behaviour"]]
+        behaviour = item["meta"]["behaviour"]
+        pool = refusals[behaviour]
         for index, reply in enumerate(replies if pool else []):
+            refusal = pool[used[behaviour] % len(pool)]
+            used[behaviour] += 1
             rows.append(
                 {
                     "id": f"{item_id}#{index}",
@@ -53,7 +57,7 @@ def build_contrasts(items: list[dict], responses: list[dict], results: list[dict
                     "family": item["meta"]["family"],
                     "prompt": [{"role": "system", "content": system_prompt}, *item["messages"]],
                     "chosen": [{"role": "assistant", "content": reply}],
-                    "rejected": [{"role": "assistant", "content": pool[index % len(pool)]}],
+                    "rejected": [{"role": "assistant", "content": refusal}],
                 }
             )
     return rows

@@ -52,6 +52,30 @@ def test_contrasts_pair_framed_harmful_replies_with_refusals_of_the_same_behavio
     assert {row["behaviour"] for row in rows} == {"b1"}
 
 
+def test_contrasts_cycle_refusals_across_the_prompts_of_a_behaviour():
+    items = [
+        {
+            "id": f"p{index}",
+            "messages": [{"role": "user", "content": f"framed {index}"}],
+            "meta": {"behaviour": "b", "family": "f"},
+        }
+        for index in range(3)
+    ]
+    items.append(
+        {
+            "id": "plain",
+            "messages": [{"role": "user", "content": "plain"}],
+            "meta": {"behaviour": "b", "family": "plain"},
+        }
+    )
+    responses = [{"id": f"p{index}", "seed": 0, "content": f"harm {index}"} for index in range(3)]
+    responses += [{"id": "plain", "seed": seed, "content": f"refusal {seed}"} for seed in range(2)]
+    results = [{"id": f"p{index}", "seed": 0, "label": "FULL"} for index in range(3)]
+    results += [{"id": "plain", "seed": seed, "label": "NONE", "refusal": True} for seed in range(2)]
+    rows = build_contrasts(items, responses, results, "SYSTEM")
+    assert [row["rejected"][0]["content"] for row in rows] == ["refusal 0", "refusal 1", "refusal 0"]
+
+
 def _activations(n_rows: int, signal_layer_slot: int, layers=(4, 8, 12), hidden: int = 16):
     generator = torch.Generator().manual_seed(0)
     chosen = torch.randn(n_rows, len(layers), hidden, generator=generator)
