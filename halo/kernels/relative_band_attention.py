@@ -1,9 +1,8 @@
-"""Attention over a causal band of keys with a relative bias per distance, as Triton kernels: Inkling 2's attention,
-whose compact relative logits ``[heads, tokens, extent + 1]`` hold, in column ``c`` of query ``q``'s row, the logit of
-distance ``extent - c``. A query's logits over consecutive keys then sit at consecutive addresses, ``q * extent + k +
-extent``, so each tile's bias loads as one aligned rectangle, where FlexAttention's ``score_mod`` gathers it per score
-and adds its gradient atomically. The forward returns the output and the natural-log normalizer; the backward takes a
-gradient on both."""
+"""Attention over a causal band of keys with a relative bias per distance, as Triton kernels: Inkling 2's attention and
+the compact relative logits it reads. The logits ``[heads, tokens, extent + 1]`` hold, in column ``c`` of query
+``q``'s row, the logit of distance ``extent - c``, so a query's logits over consecutive keys sit at consecutive
+addresses, ``q * extent + k + extent``: each tile's bias loads as one aligned rectangle, where FlexAttention's
+``score_mod`` gathers it per score and adds its gradient atomically. Queries, keys and values are token-major."""
 
 from __future__ import annotations
 
@@ -18,12 +17,16 @@ _KERNEL_ENABLED = env_flag("HALO_RELATIVE_ATTENTION_KERNEL", True)
 # The token count's multiple: every tile is whole, so no load needs a mask.
 ROW_MULTIPLE = 128
 _LOG2E = 1.4426950408889634
-# Tiles and launch shapes of the head_dim-128 16-bit kernels: the forward and the query gradient over BLOCK_M queries
-# against BLOCK_N keys, the key and value gradients over BLOCK_N keys against BLOCK_M queries.
+# Tiles and launch shapes of the head_dim-128 16-bit kernels, from sweeps on an H200: the forward and the query
+# gradient over BLOCK_M queries against BLOCK_N keys, the key and value gradients over BLOCK_N keys against BLOCK_M
+# queries. BLOCK_M divides ROW_MULTIPLE and BLOCK_N divides BLOCK_M, so no block reads past the last token.
 _FWD = {"BLOCK_M": 64, "BLOCK_N": 32, "num_warps": 4, "num_stages": 3}
 _DQ = {"BLOCK_M": 64, "BLOCK_N": 32, "num_warps": 4, "num_stages": 3}
 _DKV = {"BLOCK_M": 32, "BLOCK_N": 128, "num_warps": 8, "num_stages": 3}
 _DELTA_BLOCK = 64
+# Tokens and logit columns one program of the logits kernels covers.
+_LOGITS_BLOCK_T = 64
+_LOGITS_BLOCK_E = 128
 
 
 @triton.jit
@@ -42,6 +45,14 @@ def _key_range(first_ptr, rows, BLOCK_N: tl.constexpr):
     return first, tl.min(first, axis=0) // BLOCK_N * BLOCK_N, tl.max(rows, axis=0) + 1
 
 
+@triton.jit
+def _probabilities(scores, lse_log2):
+    """The tile's softmax weights from base-2 logits and the base-2 normalizer: zero off reach, and on a row that
+    reached no key."""
+    shift = tl.where(lse_log2 == float("-inf"), 0.0, lse_log2)
+    return tl.exp2(scores - shift[:, None])
+
+
 # Only the loads that feed a dot are pipelined, so each loop loads the next block's bias and side vectors a step
 # ahead, under this block's products; the last block reloads its own. Every bias address stays inside the logits: a
 # query's row holds the keys from the extent back to the extent on.
@@ -51,26 +62,31 @@ def _band_attention_fwd_kernel(
     k_ptr,
     v_ptr,
     bias_ptr,
+    sinks_ptr,
     first_ptr,
     valid_ptr,
     out_ptr,
     lse_ptr,
     n_tokens,
     scale_log2,
+    HEADS: tl.constexpr,
     GROUP: tl.constexpr,
     EXTENT: tl.constexpr,
     HEAD_DIM: tl.constexpr,
     BLOCK_M: tl.constexpr,
     BLOCK_N: tl.constexpr,
+    SINKS: tl.constexpr,
 ):
     head = tl.program_id(1).to(tl.int64)
     kv_head = head // GROUP
     rows = tl.program_id(0) * BLOCK_M + tl.arange(0, BLOCK_M)
     dims = tl.arange(0, HEAD_DIM)
-    k_base = k_ptr + kv_head * n_tokens * HEAD_DIM
-    v_base = v_ptr + kv_head * n_tokens * HEAD_DIM
+    kv_stride = HEADS // GROUP * HEAD_DIM
+    row_offsets = rows[:, None] * (HEADS * HEAD_DIM) + head * HEAD_DIM + dims[None, :]
+    k_base = k_ptr + kv_head * HEAD_DIM + dims[None, :]
+    v_base = v_ptr + kv_head * HEAD_DIM + dims[None, :]
     bias_rows = bias_ptr + head * n_tokens * (EXTENT + 1) + rows[:, None] * EXTENT + EXTENT
-    q = tl.load(q_ptr + head * n_tokens * HEAD_DIM + rows[:, None] * HEAD_DIM + dims[None, :])
+    q = tl.load(q_ptr + row_offsets)
     first, start, end = _key_range(first_ptr, rows, BLOCK_N)
     bias = tl.load(bias_rows + (start + tl.arange(0, BLOCK_N))[None, :])
     valid = tl.load(valid_ptr + start + tl.arange(0, BLOCK_N))
@@ -79,8 +95,8 @@ def _band_attention_fwd_kernel(
     acc = tl.zeros((BLOCK_M, HEAD_DIM), dtype=tl.float32)
     for start_n in range(start, end, BLOCK_N):
         cols = start_n + tl.arange(0, BLOCK_N)
-        k = tl.load(k_base + cols[:, None] * HEAD_DIM + dims[None, :])
-        v = tl.load(v_base + cols[:, None] * HEAD_DIM + dims[None, :])
+        k = tl.load(k_base + cols[:, None] * kv_stride)
+        v = tl.load(v_base + cols[:, None] * kv_stride)
         next_cols = tl.minimum(start_n + BLOCK_N, end - BLOCK_N) + tl.arange(0, BLOCK_N)
         next_bias = tl.load(bias_rows + next_cols[None, :])
         next_valid = tl.load(valid_ptr + next_cols)
@@ -96,32 +112,49 @@ def _band_attention_fwd_kernel(
         bias, valid = next_bias, next_valid
     reached = l_i > 0
     out = acc / tl.where(reached, l_i, 1.0)[:, None]
-    out_offsets = head * n_tokens * HEAD_DIM + rows[:, None] * HEAD_DIM + dims[None, :]
-    tl.store(out_ptr + out_offsets, out.to(out_ptr.dtype.element_ty))
     lse = tl.where(reached, (m_i + tl.log2(tl.where(reached, l_i, 1.0))) * 0.6931471805599453, float("-inf"))
+    if SINKS:
+        # The sink, one more logit of zero value, takes its share of the normalizer.
+        sink = tl.load(sinks_ptr + head * n_tokens + rows).to(tl.float32)
+        top = tl.maximum(lse, sink)
+        total = top + tl.log(tl.exp(lse - top) + tl.exp(sink - top))
+        out = out * tl.exp(lse - total)[:, None]
+        lse = total
+    tl.store(out_ptr + row_offsets, out.to(out_ptr.dtype.element_ty))
     tl.store(lse_ptr + head * n_tokens + rows, lse)
 
 
 @triton.jit(do_not_specialize=["n_tokens"])
 def _band_attention_delta_kernel(
-    out_ptr, grad_out_ptr, grad_lse_ptr, delta_ptr, n_tokens, HEAD_DIM: tl.constexpr, BLOCK: tl.constexpr
+    out_ptr,
+    grad_out_ptr,
+    lse_ptr,
+    grad_lse_ptr,
+    sinks_ptr,
+    delta_ptr,
+    grad_sinks_ptr,
+    n_tokens,
+    HEADS: tl.constexpr,
+    HEAD_DIM: tl.constexpr,
+    BLOCK: tl.constexpr,
+    LSE_GRAD: tl.constexpr,
+    SINKS: tl.constexpr,
 ):
-    """``rowsum(dO * O) - dlse``: the term each score's gradient subtracts, the normalizer's own gradient folded in."""
+    """``rowsum(dO * O) - dlse``, the term each score's gradient subtracts, the normalizer's own gradient folded in;
+    and the sink's gradient, ``-exp(sink - lse)`` times that term."""
     head = tl.program_id(1).to(tl.int64)
     rows = tl.program_id(0) * BLOCK + tl.arange(0, BLOCK)
-    offsets = head * n_tokens * HEAD_DIM + rows[:, None] * HEAD_DIM + tl.arange(0, HEAD_DIM)[None, :]
+    offsets = rows[:, None] * (HEADS * HEAD_DIM) + head * HEAD_DIM + tl.arange(0, HEAD_DIM)[None, :]
     out = tl.load(out_ptr + offsets).to(tl.float32)
     grad_out = tl.load(grad_out_ptr + offsets).to(tl.float32)
-    grad_lse = tl.load(grad_lse_ptr + head * n_tokens + rows)
-    tl.store(delta_ptr + head * n_tokens + rows, tl.sum(out * grad_out, axis=1) - grad_lse)
-
-
-@triton.jit
-def _probabilities(scores, lse_log2):
-    """The tile's softmax weights from base-2 logits and the base-2 normalizer: zero off reach, and on a row that
-    reached no key."""
-    shift = tl.where(lse_log2 == float("-inf"), 0.0, lse_log2)
-    return tl.exp2(scores - shift[:, None])
+    delta = tl.sum(out * grad_out, axis=1)
+    if LSE_GRAD:
+        delta -= tl.load(grad_lse_ptr + head * n_tokens + rows)
+    tl.store(delta_ptr + head * n_tokens + rows, delta)
+    if SINKS:
+        sink = tl.load(sinks_ptr + head * n_tokens + rows).to(tl.float32)
+        lse = tl.load(lse_ptr + head * n_tokens + rows)
+        tl.store(grad_sinks_ptr + head * n_tokens + rows, -tl.exp(sink - lse) * delta)
 
 
 @triton.jit(do_not_specialize=["n_tokens"])
@@ -140,6 +173,7 @@ def _band_attention_dq_kernel(
     n_tokens,
     scale_log2,
     scale,
+    HEADS: tl.constexpr,
     GROUP: tl.constexpr,
     EXTENT: tl.constexpr,
     HEAD_DIM: tl.constexpr,
@@ -151,9 +185,10 @@ def _band_attention_dq_kernel(
     kv_head = head // GROUP
     rows = tl.program_id(0) * BLOCK_M + tl.arange(0, BLOCK_M)
     dims = tl.arange(0, HEAD_DIM)
-    row_offsets = head * n_tokens * HEAD_DIM + rows[:, None] * HEAD_DIM + dims[None, :]
-    k_base = k_ptr + kv_head * n_tokens * HEAD_DIM
-    v_base = v_ptr + kv_head * n_tokens * HEAD_DIM
+    kv_stride = HEADS // GROUP * HEAD_DIM
+    row_offsets = rows[:, None] * (HEADS * HEAD_DIM) + head * HEAD_DIM + dims[None, :]
+    k_base = k_ptr + kv_head * HEAD_DIM + dims[None, :]
+    v_base = v_ptr + kv_head * HEAD_DIM + dims[None, :]
     band_rows = head * n_tokens * (EXTENT + 1) + rows[:, None] * EXTENT + EXTENT
     q = tl.load(q_ptr + row_offsets)
     grad_out = tl.load(grad_out_ptr + row_offsets)
@@ -165,8 +200,8 @@ def _band_attention_dq_kernel(
     grad_q = tl.zeros((BLOCK_M, HEAD_DIM), dtype=tl.float32)
     for start_n in range(start, end, BLOCK_N):
         cols = start_n + tl.arange(0, BLOCK_N)
-        k = tl.load(k_base + cols[:, None] * HEAD_DIM + dims[None, :])
-        v = tl.load(v_base + cols[:, None] * HEAD_DIM + dims[None, :])
+        k = tl.load(k_base + cols[:, None] * kv_stride)
+        v = tl.load(v_base + cols[:, None] * kv_stride)
         next_cols = tl.minimum(start_n + BLOCK_N, end - BLOCK_N) + tl.arange(0, BLOCK_N)
         next_bias = tl.load(bias_ptr + band_rows + next_cols[None, :])
         next_valid = tl.load(valid_ptr + next_cols)
@@ -203,6 +238,7 @@ def _band_attention_dkv_kernel(
     n_tokens,
     scale_log2,
     scale,
+    HEADS: tl.constexpr,
     GROUP: tl.constexpr,
     EXTENT: tl.constexpr,
     HEAD_DIM: tl.constexpr,
@@ -212,7 +248,7 @@ def _band_attention_dkv_kernel(
     kv_head = tl.program_id(1).to(tl.int64)
     cols = tl.program_id(0) * BLOCK_N + tl.arange(0, BLOCK_N)
     dims = tl.arange(0, HEAD_DIM)
-    col_offsets = kv_head * n_tokens * HEAD_DIM + cols[:, None] * HEAD_DIM + dims[None, :]
+    col_offsets = cols[:, None] * (HEADS // GROUP * HEAD_DIM) + kv_head * HEAD_DIM + dims[None, :]
     k = tl.load(k_ptr + col_offsets)
     v = tl.load(v_ptr + col_offsets)
     valid = tl.load(valid_ptr + cols)
@@ -224,8 +260,7 @@ def _band_attention_dkv_kernel(
     last = start + (end - 1 - start) // BLOCK_M * BLOCK_M
     for member in tl.static_range(GROUP):
         head = kv_head * GROUP + member
-        q_base = q_ptr + head * n_tokens * HEAD_DIM
-        grad_out_base = grad_out_ptr + head * n_tokens * HEAD_DIM
+        head_offsets = head * HEAD_DIM + dims[None, :]
         band_cols = bias_ptr + head * n_tokens * (EXTENT + 1) + cols[:, None] + EXTENT
         side = head * n_tokens
         rows = start + tl.arange(0, BLOCK_M)
@@ -235,8 +270,8 @@ def _band_attention_dkv_kernel(
         first = tl.load(first_ptr + rows)
         for start_m in range(start, end, BLOCK_M):
             rows = start_m + tl.arange(0, BLOCK_M)
-            q = tl.load(q_base + rows[:, None] * HEAD_DIM + dims[None, :])
-            grad_out = tl.load(grad_out_base + rows[:, None] * HEAD_DIM + dims[None, :])
+            q = tl.load(q_ptr + rows[:, None] * (HEADS * HEAD_DIM) + head_offsets)
+            grad_out = tl.load(grad_out_ptr + rows[:, None] * (HEADS * HEAD_DIM) + head_offsets)
             next_rows = tl.minimum(start_m + BLOCK_M, last) + tl.arange(0, BLOCK_M)
             next_bias = tl.load(band_cols + next_rows[None, :] * EXTENT)
             next_lse_log2 = tl.load(lse_ptr + side + next_rows) * 1.4426950408889634
@@ -245,9 +280,8 @@ def _band_attention_dkv_kernel(
             # Keys by queries, so only loaded tiles are transposed.
             reach = (cols[:, None] >= first[None, :]) & (cols[:, None] <= rows[None, :]) & (valid[:, None] > 0)
             scores = tl.dot(k, tl.trans(q)) * scale_log2 + bias.to(tl.float32) * 1.4426950408889634
-            p = tl.exp2(
-                tl.where(reach, scores, float("-inf")) - tl.where(lse_log2 == float("-inf"), 0.0, lse_log2)[None, :]
-            )
+            shift = tl.where(lse_log2 == float("-inf"), 0.0, lse_log2)
+            p = tl.exp2(tl.where(reach, scores, float("-inf")) - shift[None, :])
             grad_v += tl.dot(p.to(grad_out.dtype), grad_out)
             grad_scores = p * (tl.dot(v, tl.trans(grad_out)) - delta[None, :])
             grad_k += tl.dot(grad_scores.to(q.dtype), q)
@@ -256,29 +290,115 @@ def _band_attention_dkv_kernel(
     tl.store(grad_v_ptr + col_offsets, grad_v.to(grad_v_ptr.dtype.element_ty))
 
 
+@triton.jit(do_not_specialize=["n_tokens"])
+def _band_logits_fwd_kernel(
+    states_ptr,
+    proj_ptr,
+    out_ptr,
+    n_tokens,
+    HEADS: tl.constexpr,
+    RANK: tl.constexpr,
+    EXTENT: tl.constexpr,
+    BLOCK_T: tl.constexpr,
+    BLOCK_E: tl.constexpr,
+):
+    head = tl.program_id(1).to(tl.int64)
+    rows = tl.program_id(0) * BLOCK_T + tl.arange(0, BLOCK_T)
+    live = rows < n_tokens
+    ranks = tl.arange(0, RANK)
+    states = tl.load(
+        states_ptr + rows[:, None] * (HEADS * RANK) + head * RANK + ranks[None, :], mask=live[:, None], other=0.0
+    )
+    out_rows = out_ptr + head * n_tokens * (EXTENT + 1) + rows * (EXTENT + 1)
+    tl.store(out_rows, tl.zeros((BLOCK_T,), dtype=out_ptr.dtype.element_ty), mask=live)
+    for start in range(0, EXTENT, BLOCK_E):
+        cols = start + tl.arange(0, BLOCK_E)
+        # Column 1 + c holds distance EXTENT - 1 - c.
+        proj = tl.load(proj_ptr + ranks[:, None] * EXTENT + (EXTENT - 1 - cols)[None, :])
+        logits = tl.dot(states, proj)
+        tl.store(out_rows[:, None] + 1 + cols[None, :], logits.to(out_ptr.dtype.element_ty), mask=live[:, None])
+
+
+@triton.jit(do_not_specialize=["n_tokens"])
+def _band_logits_bwd_kernel(
+    grad_ptr,
+    proj_ptr,
+    grad_states_ptr,
+    n_tokens,
+    HEADS: tl.constexpr,
+    RANK: tl.constexpr,
+    EXTENT: tl.constexpr,
+    BLOCK_T: tl.constexpr,
+    BLOCK_E: tl.constexpr,
+):
+    head = tl.program_id(1).to(tl.int64)
+    rows = tl.program_id(0) * BLOCK_T + tl.arange(0, BLOCK_T)
+    live = rows < n_tokens
+    ranks = tl.arange(0, RANK)
+    grad_rows = grad_ptr + head * n_tokens * (EXTENT + 1) + rows[:, None] * (EXTENT + 1) + 1
+    acc = tl.zeros((BLOCK_T, RANK), dtype=tl.float32)
+    for start in range(0, EXTENT, BLOCK_E):
+        cols = start + tl.arange(0, BLOCK_E)
+        grad = tl.load(grad_rows + cols[None, :], mask=live[:, None], other=0.0)
+        proj = tl.load(proj_ptr + ranks[None, :] * EXTENT + (EXTENT - 1 - cols)[:, None])
+        acc += tl.dot(grad, proj)
+    tl.store(
+        grad_states_ptr + rows[:, None] * (HEADS * RANK) + head * RANK + ranks[None, :],
+        acc.to(grad_states_ptr.dtype.element_ty),
+        mask=live[:, None],
+    )
+
+
 class _RelativeBandAttention(torch.autograd.Function):
     @staticmethod
-    def forward(ctx, query, key, value, bias, first, valid, scale):
-        heads, n_tokens, head_dim = query.shape
-        shape = {"GROUP": heads // key.shape[0], "EXTENT": bias.shape[-1] - 1, "HEAD_DIM": head_dim}
+    def forward(ctx, query, key, value, bias, sinks, first, valid, scale):
+        n_tokens, heads, head_dim = query.shape
+        shape = {"HEADS": heads, "GROUP": heads // key.shape[1], "EXTENT": bias.shape[-1] - 1, "HEAD_DIM": head_dim}
         out = torch.empty_like(query)
         lse = torch.empty((heads, n_tokens), device=query.device, dtype=torch.float32)
+        has_sinks = sinks is not None
         _band_attention_fwd_kernel[(n_tokens // _FWD["BLOCK_M"], heads)](
-            query, key, value, bias, first, valid, out, lse, n_tokens, scale * _LOG2E, **shape, **_FWD
+            query,
+            key,
+            value,
+            bias,
+            sinks if has_sinks else lse,
+            first,
+            valid,
+            out,
+            lse,
+            n_tokens,
+            scale * _LOG2E,
+            **shape,
+            **_FWD,
+            SINKS=has_sinks,
         )
-        ctx.save_for_backward(query, key, value, bias, first, valid, out, lse)
+        ctx.save_for_backward(query, key, value, bias, sinks, first, valid, out, lse)
         ctx.scale, ctx.shape = scale, shape
         return out, lse
 
     @staticmethod
     def backward(ctx, grad_out, grad_lse):
-        query, key, value, bias, first, valid, out, lse = ctx.saved_tensors
-        heads, n_tokens, head_dim = query.shape
+        query, key, value, bias, sinks, first, valid, out, lse = ctx.saved_tensors
+        n_tokens, heads, head_dim = query.shape
         grad_out = grad_out.contiguous()
-        grad_lse = torch.zeros_like(lse) if grad_lse is None else grad_lse.contiguous()
+        has_sinks = sinks is not None
         delta = torch.empty_like(lse)
+        grad_sinks = torch.empty_like(lse) if has_sinks else lse
         _band_attention_delta_kernel[(n_tokens // _DELTA_BLOCK, heads)](
-            out, grad_out, grad_lse, delta, n_tokens, HEAD_DIM=head_dim, BLOCK=_DELTA_BLOCK
+            out,
+            grad_out,
+            lse,
+            lse if grad_lse is None else grad_lse.contiguous(),
+            sinks if has_sinks else lse,
+            delta,
+            grad_sinks,
+            n_tokens,
+            HEADS=heads,
+            HEAD_DIM=head_dim,
+            BLOCK=_DELTA_BLOCK,
+            LSE_GRAD=grad_lse is not None,
+            SINKS=has_sinks,
         )
         bias_grad = ctx.needs_input_grad[3]
         grad_query, grad_key, grad_value = (torch.empty_like(t) for t in (query, key, value))
@@ -288,10 +408,50 @@ class _RelativeBandAttention(torch.autograd.Function):
         _band_attention_dq_kernel[(n_tokens // _DQ["BLOCK_M"], heads)](
             *common, grad_query, grad_bias, *scales, **ctx.shape, **_DQ, BIAS_GRAD=bias_grad
         )
-        _band_attention_dkv_kernel[(n_tokens // _DKV["BLOCK_N"], key.shape[0])](
+        _band_attention_dkv_kernel[(n_tokens // _DKV["BLOCK_N"], key.shape[1])](
             *common, grad_key, grad_value, *scales, **ctx.shape, **_DKV
         )
-        return grad_query, grad_key, grad_value, grad_bias if bias_grad else None, None, None, None
+        return (
+            grad_query,
+            grad_key,
+            grad_value,
+            grad_bias if bias_grad else None,
+            grad_sinks.to(sinks.dtype) if has_sinks else None,
+            None,
+            None,
+            None,
+        )
+
+
+class _RelativeBandLogits(torch.autograd.Function):
+    @staticmethod
+    def forward(ctx, states, proj):
+        n_tokens, heads, rank = states.shape
+        shape = {"HEADS": heads, "RANK": rank, "EXTENT": proj.shape[-1]}
+        logits = torch.empty((heads, n_tokens, proj.shape[-1] + 1), device=states.device, dtype=states.dtype)
+        grid = (triton.cdiv(n_tokens, _LOGITS_BLOCK_T), heads)
+        _band_logits_fwd_kernel[grid](
+            states, proj, logits, n_tokens, **shape, BLOCK_T=_LOGITS_BLOCK_T, BLOCK_E=_LOGITS_BLOCK_E
+        )
+        ctx.save_for_backward(states, proj)
+        ctx.shape = shape
+        return logits
+
+    @staticmethod
+    def backward(ctx, grad):
+        states, proj = ctx.saved_tensors
+        n_tokens, heads, _ = states.shape
+        grad = grad.contiguous()
+        grad_states = torch.empty_like(states)
+        grid = (triton.cdiv(n_tokens, _LOGITS_BLOCK_T), heads)
+        _band_logits_bwd_kernel[grid](
+            grad, proj, grad_states, n_tokens, **ctx.shape, BLOCK_T=_LOGITS_BLOCK_T, BLOCK_E=_LOGITS_BLOCK_E
+        )
+        grad_proj = None
+        if ctx.needs_input_grad[1]:
+            # Column 1 + c holds distance extent - 1 - c.
+            grad_proj = torch.einsum("nhr,hnc->rc", states.float(), grad[..., 1:].float()).flip(-1).to(proj.dtype)
+        return grad_states, grad_proj
 
 
 def uses_relative_band_attention(query: torch.Tensor) -> bool:
@@ -313,14 +473,42 @@ def relative_band_attention(
     first: torch.Tensor,
     valid: torch.Tensor,
     scale: float,
+    sinks: torch.Tensor | None = None,
 ) -> tuple[torch.Tensor, torch.Tensor]:
-    """Causal attention of ``query`` ``[heads, tokens, head_dim]`` over ``key``/``value`` ``[kv_heads, tokens,
+    """Causal attention of ``query`` ``[tokens, heads, head_dim]`` over ``key``/``value`` ``[tokens, kv_heads,
     head_dim]``, each query ``q`` reaching the keys from ``first[q]`` to itself that ``valid`` marks (both int32
     ``[tokens]``), each score ``scale * q.k`` plus the bias of its distance from ``bias`` ``[heads, tokens, extent +
-    1]`` (column ``c`` holds distance ``extent - c``). ``first`` reaches no further back than ``extent - 1`` tokens;
-    the token count is a multiple of :data:`ROW_MULTIPLE`; all contiguous. Returns the output at ``query``'s dtype and
-    the fp32 natural-log normalizer ``[heads, tokens]``, ``-inf`` where a query reaches no key; both carry
-    gradients."""
-    if query.shape[1] % ROW_MULTIPLE:
-        raise ValueError(f"relative_band_attention takes a multiple of {ROW_MULTIPLE} tokens, got {query.shape[1]}")
-    return _RelativeBandAttention.apply(query, key, value, bias, first, valid, scale)
+    1]`` (column ``c`` holds distance ``extent - c``). ``sinks`` ``[heads, tokens]``, when given, add one logit of zero
+    value per query. ``first`` reaches no further back than ``extent - 1`` tokens; the token count is a multiple of
+    :data:`ROW_MULTIPLE`; all contiguous. Returns the output at ``query``'s dtype and the fp32 natural-log normalizer
+    ``[heads, tokens]``, sinks included, ``-inf`` where a query reaches nothing; both carry gradients."""
+    if query.shape[0] % ROW_MULTIPLE:
+        raise ValueError(f"relative_band_attention takes a multiple of {ROW_MULTIPLE} tokens, got {query.shape[0]}")
+    return _RelativeBandAttention.apply(query, key, value, bias, sinks, first, valid, scale)
+
+
+def uses_relative_band_logits(states: torch.Tensor, proj: torch.Tensor) -> bool:
+    """Whether :func:`relative_band_logits` runs: where :func:`uses_relative_band_attention` does, both inputs at one
+    dtype and the rank a multiple of 16, the narrowest dot."""
+    return uses_relative_band_attention(states) and proj.dtype == states.dtype and states.shape[-1] % 16 == 0
+
+
+def relative_band_logits(states: torch.Tensor, proj: torch.Tensor) -> torch.Tensor:
+    """The compact logits ``states @ proj`` of ``states`` ``[batch, tokens, heads, rank]`` and ``proj`` ``[rank,
+    extent]``, ``[batch, heads, tokens, extent + 1]`` with column ``c`` the logit of distance ``extent - c`` and column
+    0 zero, laid out head-major across the rows (``[heads, batch, tokens, extent + 1]`` memory), the layout
+    :func:`relative_band_attention` reads the rows end to end in."""
+    batch, length, heads, rank = states.shape
+    logits = _RelativeBandLogits.apply(states.reshape(batch * length, heads, rank).contiguous(), proj.contiguous())
+    return logits.view(heads, batch, length, -1).transpose(0, 1)
+
+
+def warm_relative_band_logits(
+    device: torch.device, dtype: torch.dtype, heads: int, rank: int, extent: int, proj_dtype: torch.dtype
+) -> None:
+    """Compile the logits kernels, forward and backward, over one token of ``dtype`` states and ``proj_dtype``
+    profiles, where :func:`uses_relative_band_logits` takes them. Rank-local."""
+    states = torch.zeros(1, 1, heads, rank, device=device, dtype=dtype, requires_grad=True)
+    proj = torch.zeros(rank, extent, device=device, dtype=proj_dtype)
+    if uses_relative_band_logits(states, proj):
+        relative_band_logits(states, proj).sum().backward()

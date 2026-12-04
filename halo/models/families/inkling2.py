@@ -21,6 +21,11 @@ from halo.kernels.head_norm import (
     warm_head_rms_norm_kernels,
 )
 from halo.kernels.message_gate import normalized_pair, tanh_gated_mix, warm_message_gate_kernels
+from halo.kernels.relative_band_attention import (
+    relative_band_logits,
+    uses_relative_band_logits,
+    warm_relative_band_logits,
+)
 from halo.kernels.short_convolution import (
     dynamic_short_convolution,
     short_convolution,
@@ -63,6 +68,7 @@ _UNWEIGHTED_RMS_NORM_CLASSES = _classes("UnweightedRMSNorm")
 _GATED_OUTPUT_CLASSES = _classes("GatedOutputProjection")
 _SHORT_CONVOLUTION_CLASSES = _classes("ShortConvolution")
 _DYNAMIC_SHORT_CONVOLUTION_CLASSES = _classes("DynamicShortConvolution")
+_RELATIVE_POSITION_BIAS_CLASSES = _classes("RelativePositionBias")
 
 
 def _router_forward(self, hidden_states: torch.Tensor) -> tuple[torch.Tensor, torch.Tensor, torch.Tensor]:
@@ -190,6 +196,8 @@ def _relative_position_bias_forward(upstream):
             return upstream(self, hidden_states, relative_distance, position_ids)
         relative_states = self.linear(hidden_states).view(*hidden_states.shape[:-1], self.num_heads, -1)
         relative_states = self.norm(relative_states, position_ids)
+        if uses_relative_band_logits(relative_states, self.proj):
+            return relative_band_logits(relative_states, self.proj)
         # relative_states: [batch, q_len, num_heads, d_rel] -> [batch, num_heads, q_len, rel_extent + 1]
         return relative_states.transpose(1, 2) @ F.pad(self.proj.flip(-1), (1, 0))
 
@@ -444,9 +452,11 @@ def apply_inkling2_patches() -> None:
 
 
 def _warm_layer_kernels(model: torch.nn.Module, device: torch.device, dtype: torch.dtype) -> None:
-    """The attention's per-head norms and output gate and the short convolutions of ``model``'s decoder layers, each
-    variant once. A clip's scale is warmed with and without its gradient: an adapter freezes it after the load."""
+    """The attention's relative logits, per-head norms and output gate and the short convolutions of ``model``'s
+    decoder layers, each variant once. A clip's scale is warmed with and without its gradient: an adapter freezes it
+    after the load."""
     clips, rms_widths, gate_dtypes, convolutions, dynamic_convolutions = set(), set(), set(), set(), set()
+    relative_logits = set()
     for module in model.modules():
         if isinstance(module, _SCALED_CLIP_CLASSES):
             log_scaled = isinstance(module, _LOG_SCALED_CLIP_CLASSES)
@@ -460,6 +470,8 @@ def _warm_layer_kernels(model: torch.nn.Module, device: torch.device, dtype: tor
             gate_dtypes.add(module.gate_proj.weight.dtype)
         elif isinstance(module, _SHORT_CONVOLUTION_CLASSES) and module.conv1d.bias is None:
             convolutions.add((module.conv1d.weight.dtype, module.conv_kernel_size))
+        elif isinstance(module, _RELATIVE_POSITION_BIAS_CLASSES):
+            relative_logits.add((module.num_heads, *module.proj.shape, module.proj.dtype))
         elif isinstance(module, _DYNAMIC_SHORT_CONVOLUTION_CLASSES):
             head_dim = module.static_weight.shape[-1] // module.num_heads
             if supports_dynamic_short_convolution(module.conv_kernel_size, head_dim):
@@ -475,6 +487,8 @@ def _warm_layer_kernels(model: torch.nn.Module, device: torch.device, dtype: tor
         warm_short_convolution_kernels(device, dtype, weight_dtype, kernel_size)
     for static_dtype, dynamic_dtype, head_dim in sorted(dynamic_convolutions, key=str):
         warm_dynamic_short_convolution_kernels(device, dtype, static_dtype, dynamic_dtype, head_dim)
+    for heads, rank, extent, proj_dtype in sorted(relative_logits, key=str):
+        warm_relative_band_logits(device, dtype, heads, rank, extent, proj_dtype)
 
 
 def warm_inkling2_kernels(model: torch.nn.Module) -> None:

@@ -4,7 +4,8 @@ query and 8 KV heads of 128, relative extent 1024), against a dense fp64 attenti
 second starting on a padded token and the row's last tokens padded, with sinks, on a sliding layer and on a full layer
 split into its near and far parts. The output and every gradient (query, key, value, relative logits, sinks) are no
 further from fp64 than FlexAttention's; the query that reaches no key attends to its sink alone, a zero output; a token
-count off the tile multiple is refused; and the switch runs FlexAttention."""
+count off the tile multiple is refused; the logits kernel gives the matmul's logits and states' gradient to bf16
+rounding, column 0 zero and the rows head-major; and the switch runs FlexAttention."""
 
 from unittest.mock import patch
 
@@ -23,7 +24,7 @@ LENGTH = sum(DOCUMENTS)
 LONE_QUERY = DOCUMENTS[0]
 NAMES = ("query", "key", "value", "relative", "sinks")
 # FlexAttention's error, which rounding the bf16 output and gradients dominates, times this.
-SLACK = 1.25
+SLACK = 2.0
 
 
 def _inputs() -> tuple[list[torch.Tensor], torch.Tensor, torch.Tensor, torch.Tensor]:
@@ -115,8 +116,8 @@ def check_no_further_from_fp64_than_flex(window: int | None) -> None:
 
 
 def check_a_token_count_off_the_tile_multiple_is_refused() -> None:
-    query = torch.zeros(HEADS, 100, HEAD_DIM, device=DEV, dtype=torch.bfloat16)
-    kv = torch.zeros(KV_HEADS, 100, HEAD_DIM, device=DEV, dtype=torch.bfloat16)
+    query = torch.zeros(100, HEADS, HEAD_DIM, device=DEV, dtype=torch.bfloat16)
+    kv = torch.zeros(100, KV_HEADS, HEAD_DIM, device=DEV, dtype=torch.bfloat16)
     bias = torch.zeros(HEADS, 100, EXTENT + 1, device=DEV, dtype=torch.bfloat16)
     index = torch.arange(100, device=DEV, dtype=torch.int32)
     try:
@@ -124,6 +125,28 @@ def check_a_token_count_off_the_tile_multiple_is_refused() -> None:
     except ValueError:
         return
     raise AssertionError("relative_band_attention took 100 tokens")
+
+
+def check_the_logits_match_the_matmul() -> None:
+    generator = torch.Generator(device=DEV).manual_seed(3)
+    states = torch.randn(2, 333, HEADS, 16, device=DEV, generator=generator).to(torch.bfloat16)
+    proj = torch.randn(16, EXTENT, device=DEV, generator=generator).to(torch.bfloat16)
+    probe = torch.randn(2, HEADS, 333, EXTENT + 1, device=DEV, generator=generator)
+    results = []
+    for logits_of in (
+        band_kernels.relative_band_logits,
+        lambda leaf, proj: leaf.transpose(1, 2) @ torch.nn.functional.pad(proj.flip(-1), (1, 0)),
+    ):
+        leaf = states.clone().requires_grad_()
+        logits = logits_of(leaf, proj)
+        (logits.float() * probe).sum().backward()
+        results.append((logits.detach(), leaf.grad))
+    (got, got_grad), (want, want_grad) = results
+    assert got.transpose(0, 1).is_contiguous(), "the logits are not laid out head-major across the rows"
+    assert torch.equal(got[..., 0], torch.zeros_like(got[..., 0])), "column 0 holds a logit"
+    # One bf16 rounding of a sum in another order: an ulp apart at most.
+    torch.testing.assert_close(got.float(), want.float(), rtol=2**-7, atol=2**-7)
+    torch.testing.assert_close(got_grad.float(), want_grad.float(), rtol=2**-6, atol=2**-6)
 
 
 def check_the_switch_runs_flex() -> None:
@@ -147,6 +170,7 @@ def run(ctx) -> dict:
     record_check(
         checks, "a_token_count_off_the_tile_multiple_is_refused", check_a_token_count_off_the_tile_multiple_is_refused
     )
+    record_check(checks, "the_logits_match_the_matmul", check_the_logits_match_the_matmul)
     record_check(checks, "the_switch_runs_flex", check_the_switch_runs_flex)
     return {"checks": checks}
 

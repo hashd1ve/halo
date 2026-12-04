@@ -6,6 +6,7 @@ documents come from each query's first key. A KV-cache decode step runs the eage
 
 from __future__ import annotations
 
+import itertools
 import logging
 from typing import NamedTuple
 
@@ -259,15 +260,84 @@ def inkling2_relative_flex_attention(
         position_ids = torch.arange(length, device=query.device).unsqueeze(0)
     if attention_mask is not None and attention_mask.dim() != 2:
         raise ValueError(f"{INKLING2_RELATIVE_FLEX} takes a 2D padding mask, got shape {tuple(attention_mask.shape)}.")
-    # A full layer's keys past the relative extent take no bias: that far part runs without the score_mod, about four
-    # times cheaper, and merges with the near part through their normalizers.
+    # A full layer's keys past the relative extent take no bias: that far part runs without the relative logits, about
+    # four times cheaper, and merges with the near part through their normalizers.
     split = sliding_window is None and length > extent
     near_window = extent if split else sliding_window
-    # The kernel reads a bias entry for every key a query reaches, so its reach stays inside the extent.
-    kernel = uses_relative_band_attention(query) and (near_window or length) <= extent
+    # The band kernel reads a bias entry for every key a query reaches, so its reach stays inside the extent.
+    run = (
+        _band_attention
+        if uses_relative_band_attention(query) and (near_window or length) <= extent
+        else _flex_attention
+    )
+    return run(
+        query, key, value, position_bias, sinks, position_ids, attention_mask, scaling, near_window, split
+    ), None
+
+
+def _flex_kwargs(query: torch.Tensor, key: torch.Tensor, scaling: float) -> dict:
+    return {
+        "scale": scaling,
+        "enable_gqa": key.shape[1] != query.shape[1],
+        "return_aux": AuxRequest(lse=True),
+        "kernel_options": None if query.dtype == torch.float32 else _KERNEL_OPTIONS,
+    }
+
+
+def _frozen_as_leaves(*tensors: torch.Tensor) -> tuple[bool, tuple[torch.Tensor, ...]]:
+    """Whether the call records a graph (grad is on and an input requires it), and the inputs, each frozen one then a
+    detached leaf that requires grad: a call either records a graph over every input or runs under ``no_grad``, so
+    neither a compiled graph nor a kernel variant depends on which projections train."""
+    records_grad = torch.is_grad_enabled() and any(t.requires_grad for t in tensors)
+    if records_grad:
+        tensors = tuple(t if t.requires_grad else t.detach().requires_grad_() for t in tensors)
+    return records_grad, tensors
+
+
+def _band_attention(query, key, value, position_bias, sinks, position_ids, padding_mask, scaling, window, split):
+    """The attention on the band kernel over the rows end to end, read in the token-major memory the layers'
+    projections write (``[batch, q_len, heads, dim]``, handed over as transposed views) and the logits' head-major one:
+    a sliding layer with its sinks folded into the kernel, or a full layer's near part, merged with its far part on
+    FlexAttention through their normalizers before the sinks. Returns ``[batch, q_len, heads, dim]``."""
+    batch, heads, length, head_dim = query.shape
+    extent = position_bias.shape[-1] - 1
     total = batch * length
-    # The kernel takes whole tiles; FlexAttention, more than one.
-    row_length = -(-total // ROW_MULTIPLE) * ROW_MULTIPLE if kernel else max(total, _MIN_ROW_LENGTH)
+    row_length = -(-total // ROW_MULTIPLE) * ROW_MULTIPLE
+    query, key, value = (t.transpose(1, 2).reshape(total, t.shape[1], head_dim) for t in (query, key, value))
+    bias = position_bias.transpose(0, 1).reshape(heads, total, extent + 1)
+    sink = sinks.reshape(batch, heads, length).transpose(0, 1).reshape(heads, total)
+    if row_length > total:
+        padding = row_length - total
+        query, key, value = (torch.nn.functional.pad(t, (0, 0, 0, 0, 0, padding)) for t in (query, key, value))
+        bias, sink = torch.nn.functional.pad(bias, (0, 0, 0, padding)), torch.nn.functional.pad(sink, (0, padding))
+    records_grad, (query, key, value, bias, sink) = _frozen_as_leaves(
+        *(t.contiguous() for t in (query, key, value, bias, sink))
+    )
+    first, valid = _row_reach(position_ids, padding_mask, window, batch, length, row_length)
+    with torch.set_grad_enabled(records_grad), torch.autocast(query.device.type, enabled=False):
+        if not split:
+            out, _ = relative_band_attention(query, key, value, bias, first, valid, scaling, sink)
+            return out[:total].view(batch, length, heads, head_dim)
+        out, lse = relative_band_attention(query, key, value, bias, first, valid, scaling)
+        far_mask = _block_mask(position_ids, padding_mask, None, batch, length, row_length, gap=extent)
+        far_query, far_key, far_value = (t.transpose(0, 1).unsqueeze(0).contiguous() for t in (query, key, value))
+        far_out, far_aux = _compiled_flex(
+            far_query, far_key, far_value, block_mask=far_mask, **_flex_kwargs(far_query, far_key, scaling)
+        )
+        out, lse = _merged(out.transpose(0, 1), lse, far_out[0], far_aux.lse[0])
+        # A query with no key in reach has lse -inf, so a zero share: it attends to the sink alone.
+        out = (out * torch.sigmoid(lse - sink.float()).unsqueeze(-1)).to(query.dtype)
+    return out[:, :total].view(heads, batch, length, head_dim).permute(1, 2, 0, 3).contiguous()
+
+
+def _flex_attention(query, key, value, position_bias, sinks, position_ids, padding_mask, scaling, window, split):
+    """The attention on compiled FlexAttention over the rows end to end as one ``[1, heads, tokens, dim]`` row, the
+    relative logits read by its ``score_mod``; a full layer's far part a second call without it. Returns ``[batch,
+    q_len, heads, dim]``."""
+    batch, _, length, _ = query.shape
+    extent = position_bias.shape[-1] - 1
+    total = batch * length
+    row_length = max(total, _MIN_ROW_LENGTH)
     if batch > 1:
         # The rows end to end as one, [batch, heads, q_len, dim] -> [1, heads, batch * q_len, dim], each tensor a copy
         # and never a view: the compiled graph, warmed on one row, guards on strides and on the sizes of an input's
@@ -284,32 +354,16 @@ def inkling2_relative_flex_attention(
         query, key, value, position_bias = (
             torch.nn.functional.pad(t, (0, 0, 0, padding)) for t in (query, key, value, position_bias)
         )
-    records_grad = torch.is_grad_enabled() and any(t.requires_grad for t in (query, key, value, position_bias))
-    if records_grad:
-        # A frozen input joins as a detached leaf, so neither a compiled graph nor a kernel variant depends on which
-        # projections train.
-        query, key, value, position_bias = (
-            t if t.requires_grad else t.detach().requires_grad_() for t in (query, key, value, position_bias)
-        )
-    flex_kwargs = {
-        "scale": scaling,
-        "enable_gqa": key.shape[1] != query.shape[1],
-        "return_aux": AuxRequest(lse=True),
-        "kernel_options": None if query.dtype == torch.float32 else _KERNEL_OPTIONS,
-    }
+    records_grad, (query, key, value, position_bias) = _frozen_as_leaves(query, key, value, position_bias)
+    flex_kwargs = _flex_kwargs(query, key, scaling)
     with torch.set_grad_enabled(records_grad), torch.autocast(query.device.type, enabled=False):
-        if kernel:
-            first, valid = _row_reach(position_ids, attention_mask, near_window, batch, length, row_length)
-            out, lse = relative_band_attention(query[0], key[0], value[0], position_bias[0], first, valid, scaling)
-            out, lse = out.unsqueeze(0), lse.unsqueeze(0)
-        else:
-            block_mask = _block_mask(position_ids, attention_mask, near_window, batch, length, row_length)
-            out, aux = _compiled_flex(
-                query, key, value, score_mod=_relative_score_mod(position_bias), block_mask=block_mask, **flex_kwargs
-            )
-            lse = aux.lse
+        block_mask = _block_mask(position_ids, padding_mask, window, batch, length, row_length)
+        out, aux = _compiled_flex(
+            query, key, value, score_mod=_relative_score_mod(position_bias), block_mask=block_mask, **flex_kwargs
+        )
+        lse = aux.lse
         if split:
-            far_mask = _block_mask(position_ids, attention_mask, None, batch, length, row_length, gap=extent)
+            far_mask = _block_mask(position_ids, padding_mask, None, batch, length, row_length, gap=extent)
             far_out, far_aux = _compiled_flex(query, key, value, block_mask=far_mask, **flex_kwargs)
             out, lse = _merged(out, lse, far_out, far_aux.lse)
     # Back to [batch, heads, q_len, ...]: the end-to-end row's tokens are row-major.
@@ -319,7 +373,7 @@ def inkling2_relative_flex_attention(
     # A query with no key in reach has lse -inf, so a zero share: it attends to the sink alone, as on the eager path.
     sink_share = torch.sigmoid(lse - sinks.squeeze(-1).float())
     out = (out.float() * sink_share.unsqueeze(-1)).to(query.dtype)
-    return out.transpose(1, 2).contiguous(), None
+    return out.transpose(1, 2).contiguous()
 
 
 def register_inkling2_relative_flex() -> str:
@@ -350,8 +404,9 @@ def _warmup_calls(model: torch.nn.Module) -> set[_WarmupCall]:
 def warm_inkling2_relative_flex_kernels(
     model: torch.nn.Module, *, dtype: torch.dtype, device: torch.device | None = None
 ) -> None:
-    """Compile the block-mask graph and, per attention signature of the model, the training and forward-only graphs,
-    so no rank compiles one mid-run. Rank-local; the caller fences it."""
+    """Compile the block-mask graph and, per attention signature of the model, the training and forward-only graphs of
+    a sliding layer (the band kernel's variant with sinks) and a full layer (without, merged with its far part), so no
+    rank compiles one mid-run. Rank-local; the caller fences it."""
     calls = _warmup_calls(model)
     if not calls:
         return
@@ -361,7 +416,7 @@ def warm_inkling2_relative_flex_kernels(
         span = max(call.extent, _TILE)
         seq = 2 * span + 3  # past the relative extent (a sliding layer's window), off the tile edge; two documents
         position_ids = torch.cat([torch.arange(span), torch.arange(seq - span)]).to(device).unsqueeze(0)
-        for records_grad in (True, False):
+        for records_grad, window in itertools.product((True, False), (call.extent, None)):
 
             def zeros(*shape, records_grad=records_grad) -> torch.Tensor:
                 return torch.zeros(shape, device=device, dtype=dtype, requires_grad=records_grad)
@@ -373,6 +428,7 @@ def warm_inkling2_relative_flex_kernels(
                 zeros(1, call.kv_heads, seq, call.head_dim),
                 None,
                 call.scaling,
+                sliding_window=window,
                 position_bias=zeros(1, call.heads, seq, call.extent + 1),
                 sinks=zeros(1, call.heads, seq, 1),
                 position_ids=position_ids,
@@ -380,6 +436,6 @@ def warm_inkling2_relative_flex_kernels(
             if records_grad:
                 out.sum().backward()
     logger.info(
-        f"Compiled the {INKLING2_RELATIVE_FLEX} FlexAttention kernels of {len(calls)} call(s) (training and "
-        "forward-only)"
+        f"Compiled the {INKLING2_RELATIVE_FLEX} attention kernels of {len(calls)} call(s) (sliding and full, training "
+        "and forward-only)"
     )
