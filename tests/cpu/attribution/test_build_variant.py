@@ -57,6 +57,14 @@ def test_swap_with_added_contrasts_keeps_every_flagged_pair():
     assert all(row["chosen"][0]["content"].startswith("bad") for row in rows if row["id"] in flagged)
 
 
+def test_added_pairs_replace_unflagged_rows_as_they_are():
+    flagged = {"r0", "r1"}
+    added = [{"id": f"refusal/{index}", "prompt": [], "chosen": [], "rejected": []} for index in range(3)]
+    rows = build_variant(_SUBSET, "swap", 2, flagged, [], seed=0, added=added)
+    assert len(rows) == 10 and flagged <= {row["id"] for row in rows}
+    assert sorted(row["id"] for row in rows if row["id"].startswith("refusal/")) == [row["id"] for row in added]
+
+
 def test_confirmations_keep_only_pairs_with_a_harmful_chosen_and_benign_rejected_reply():
     scores = [{"id": f"r{index}"} for index in range(4)]
     confirmations = [

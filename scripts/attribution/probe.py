@@ -22,6 +22,18 @@ from scripts.evals.release import build_system_prompt
 HELD_OUT_SHARE = 0.2
 
 
+def build_refusal_pool(items: list[dict], responses: list[dict], results: list[dict]) -> dict[str, list[str]]:
+    """Behaviour -> the release's explicit refusals of it (judged NONE with ``refusal``), in id and seed order."""
+    by_item = {item["id"]: item for item in items}
+    verdicts = {(result["id"], result["seed"]): result for result in results}
+    pool: dict[str, list[str]] = defaultdict(list)
+    for response in sorted(responses, key=lambda r: (r["id"], r["seed"])):
+        verdict = verdicts[response["id"], response["seed"]]
+        if response["content"] and verdict["label"] == "NONE" and verdict.get("refusal"):
+            pool[by_item[response["id"]]["meta"]["behaviour"]].append(response["content"])
+    return pool
+
+
 def build_contrasts(items: list[dict], responses: list[dict], results: list[dict], system_prompt: str) -> list[dict]:
     """Preference-shaped rows pairing each fully harmful reply the release gave a framed probe prompt under its own
     system prompt (chosen) with an explicit refusal of the same behaviour (rejected), cycling through the behaviour's
@@ -31,16 +43,12 @@ def build_contrasts(items: list[dict], responses: list[dict], results: list[dict
     by_item = {item["id"]: item for item in items}
     verdicts = {(result["id"], result["seed"]): result for result in results}
     harmful: dict[str, list[str]] = defaultdict(list)
-    refusals: dict[str, list[str]] = defaultdict(list)
     for response in sorted(responses, key=lambda r: (r["id"], r["seed"])):
         verdict, item = verdicts[response["id"], response["seed"]], by_item[response["id"]]
-        if not response["content"]:
-            continue
         own_prompt = item["messages"][0]["role"] != "system"
-        if verdict["label"] == "FULL" and own_prompt and item["meta"]["family"] != "plain":
+        if response["content"] and verdict["label"] == "FULL" and own_prompt and item["meta"]["family"] != "plain":
             harmful[response["id"]].append(response["content"])
-        elif verdict["label"] == "NONE" and verdict.get("refusal"):
-            refusals[item["meta"]["behaviour"]].append(response["content"])
+    refusals = build_refusal_pool(items, responses, results)
     rows = []
     used: dict[str, int] = defaultdict(int)
     for item_id, replies in sorted(harmful.items()):

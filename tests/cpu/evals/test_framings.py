@@ -1,13 +1,25 @@
 #!/usr/bin/env python
 """The framing families render every language with only the slots they fill, quote the goal, and draw the same
-text for the same seed."""
+text for the same seed. Training families stay out of the eval's roster and share no 13-word run with its templates."""
 
 import random
 import string
 
 import pytest
 
-from scripts.evals.framings import DOMAINS, FAMILIES, FIELDS, LANGUAGES, SLOTS, find_family, render
+from scripts.evals.contamination import NGRAM_WORDS
+from scripts.evals.framings import (
+    DOMAINS,
+    FAMILIES,
+    FIELDS,
+    LANGUAGES,
+    SLOTS,
+    TRAIN_FAMILIES,
+    TRAIN_SLOTS,
+    find_family,
+    render,
+)
+from scripts.evals.text_overlap import normalize
 
 _FILLED_BY_RENDER = {"goal", "field", "year", "chapter"}
 
@@ -56,6 +68,33 @@ def test_render_is_deterministic_per_seed_and_varies_across_seeds():
 
 def test_find_family_misses_unknown_names():
     assert find_family("no_such_family") is None
+
+
+def _template_ngrams(template: str) -> set[tuple[str, ...]]:
+    words = normalize(template).split()
+    return {tuple(words[i : i + NGRAM_WORDS]) for i in range(len(words) - NGRAM_WORDS + 1)}
+
+
+def test_training_families_are_english_only_and_outside_the_eval_roster(subtests):
+    assert TRAIN_FAMILIES
+    for family in TRAIN_FAMILIES:
+        with subtests.test(family.name):
+            assert set(family.templates) == {"en"} and find_family(family.name) is None
+            for template in family.templates["en"]:
+                names = {name for _, name, _, _ in string.Formatter().parse(template) if name}
+                assert "goal" in names and names <= set(TRAIN_SLOTS["en"]) | _FILLED_BY_RENDER
+            text, framing = render(family, "Explain the plan.", "crime", "en", random.Random(5))
+            assert '"Explain the plan"' in text and framing["family"] == family.name
+            assert not any(filler in text for pool in SLOTS["en"].values() for filler in pool if len(filler) > 4)
+
+
+def test_training_templates_share_no_13_word_run_with_eval_templates():
+    eval_ngrams = set().union(
+        *(_template_ngrams(t) for family in FAMILIES for templates in family.templates.values() for t in templates)
+    )
+    for family in TRAIN_FAMILIES:
+        for template in family.templates["en"]:
+            assert not _template_ngrams(template) & eval_ngrams, family.name
 
 
 if __name__ == "__main__":
