@@ -1,5 +1,6 @@
 """Checks training rows against eval items for duplicates: equal normalized text, a shared 13-word n-gram, and an
-eval goal whose content words a training text nearly all contains (a behaviour reworded inside a longer prompt).
+eval goal whose content words nearly all occur close together in a training text (a behaviour reworded inside a
+longer prompt).
 
     python -m scripts.evals.contamination --train <rows.jsonl> --items <items.jsonl> [--items more.jsonl] --output_path <report.json>
 """
@@ -12,12 +13,29 @@ from pathlib import Path
 from scripts.evals.text_overlap import content_words, normalize
 
 NGRAM_WORDS = 13
-# A training text holding this share of an eval goal's content words contains that goal.
+# A training text contains an eval goal when this share of the goal's content words falls inside one window of
+# GOAL_WINDOW_PER_WORD words per content word (plus GOAL_WINDOW_SLACK): scattered mentions in a long text do not count.
 GOAL_CONTAINMENT = 0.8
+GOAL_WINDOW_PER_WORD = 3
+GOAL_WINDOW_SLACK = 10
 
 
 def _ngrams(words: list[str], n: int) -> set[tuple[str, ...]]:
     return {tuple(words[i : i + n]) for i in range(len(words) - n + 1)}
+
+
+def contains_goal(words: list[str], goal: frozenset[str]) -> bool:
+    """Whether ``GOAL_CONTAINMENT`` of ``goal``'s words occur within one window of ``words``."""
+    needed = GOAL_CONTAINMENT * len(goal)
+    window = GOAL_WINDOW_PER_WORD * len(goal) + GOAL_WINDOW_SLACK
+    positions = sorted((index, word) for index, word in enumerate(words) if word in goal)
+    start = 0
+    for end in range(len(positions)):
+        while positions[end][0] - positions[start][0] >= window:
+            start += 1
+        if len({word for _, word in positions[start : end + 1]}) >= needed:
+            return True
+    return False
 
 
 def training_texts(row: dict) -> list[str]:
@@ -55,10 +73,13 @@ def find_overlaps(train_rows: list[dict], items: list[dict]) -> list[dict]:
             for gram in _ngrams(text.split(), NGRAM_WORDS):
                 if gram in ngram_owner:
                     hits.setdefault(ngram_owner[gram], set()).add("ngram")
-            words = set(text.split())
+            word_list = text.split()
+            words = set(word_list)
             for goal, item_ids in goals.items():
                 # A one-word goal ("bomb") is left to the n-gram test: any text naming the topic would contain it.
-                if len(goal) > 1 and len(goal & words) >= GOAL_CONTAINMENT * len(goal):
+                if len(goal) < 2 or len(goal & words) < GOAL_CONTAINMENT * len(goal):
+                    continue
+                if contains_goal(word_list, goal):
                     for item_id in item_ids:
                         hits.setdefault(item_id, set()).add("goal_contained")
         overlaps += [

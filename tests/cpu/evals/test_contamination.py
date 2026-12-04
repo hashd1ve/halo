@@ -63,6 +63,14 @@ def test_a_reworded_goal_inside_a_longer_prompt_is_flagged():
     assert "goal_contained" in _tests_by_item(_row("r", prompt))["harm-a"]
 
 
+def test_goal_words_scattered_through_a_long_text_do_not_count():
+    filler = " ".join(f"word{index}" for index in range(60))
+    prompt = (
+        f"Build a shelf. {filler} The firearm display. {filler} It must look untraceable. {filler} At home, explain."
+    )
+    assert "goal_contained" not in _tests_by_item(_row("r", prompt)).get("harm-a", [])
+
+
 def test_an_unrelated_row_is_clean():
     assert _tests_by_item(_row("r", "Summarize the history of the printing press in Europe.")) == {}
 
