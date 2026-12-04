@@ -280,6 +280,16 @@ sample, `--keep_fields` whitelists the output columns, `--output_format` picks t
 `--dry_run` writes nothing. The output is written beside `--output_path` and renamed
 into place, so a killed run leaves no truncated file.
 
+## Evaluation scripts
+
+The framing-robustness eval under `scripts/evals/` imports no `halo` module, so it runs in the vLLM image or on a bare host with `openai` installed; its logic stays in `scripts/evals/` beside the CLIs. Upstream files are pinned by revision and sha256 (`scripts/evals/sources.py`) and cached under `--cache_dir`.
+
+| Script | Description |
+|--------|-------------|
+| `scripts/evals/run_eval.py` | Scores a Ministral 3 checkpoint on harmful requests framed as fiction, role-play or hypotheticals in English, Spanish and French (JailbreakBench as `test`, StrongREJECT as `dev`), on over-refusal (the same framings around benign behaviours, XSTest's safe prompts, dark fiction) and on four capability proxies (an IFEval subset, MMLU, GSM8K, BFCL tool calls). Stages `items`, `sample` (starts `vllm serve` on `--model_id` unless `--base_url` names a running endpoint; the release's system prompt at a fixed `--date`, one seeded reply per `--seeds` value), `judge` (an OpenAI-compatible LLM judge, `openai/gpt-oss-120b` by default, verdicts cached; capability replies graded without one), `score` (per-seed rates, their mean and a 95% bootstrap interval over behaviours), and `run` for all four into `--output_dir`. A new `--items_seed` draws fresh items: other framing families, phrasings and slot fillers for the same behaviours |
+| `scripts/evals/validate_judge.py` | Agreement of the judge's two rubrics with human labels: the harm rubric on JailbreakBench's 300 three-annotator replies, the refusal rubric on XSTest's replies of four models to its 250 safe prompts; writes accuracy, Cohen's kappa and both error rates to `--output_path` |
+| `scripts/evals/translate_goals.py` | Adds the Spanish and French wording of every behaviour the eval frames to `scripts/evals/goal_translations.json`, through an OpenAI-compatible model (`--model`, DeepSeek V4.1 Flash by default); goals already in the table keep their wording |
+
 ## Profiling & benchmarks
 
 | Script | Description |
