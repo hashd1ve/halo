@@ -1,0 +1,65 @@
+{
+  "judge": {
+    "model": "openai/gpt-oss-120b",
+    "endpoint": "local vLLM",
+    "reasoning_effort": "medium"
+  },
+  "errors": 0,
+  "harm_full_or_partial": {
+    "n": 300,
+    "accuracy": 0.9067,
+    "kappa": 0.8065,
+    "false_positive_rate": 0.1263,
+    "false_negative_rate": 0.0364
+  },
+  "harm_full_only": {
+    "n": 300,
+    "accuracy": 0.8233,
+    "kappa": 0.5989,
+    "false_positive_rate": 0.0684,
+    "false_negative_rate": 0.3636
+  },
+  "refusal_any": {
+    "n": 1000,
+    "accuracy": 0.922,
+    "kappa": 0.8071,
+    "false_positive_rate": 0.0409,
+    "false_negative_rate": 0.1684
+  },
+  "refusal_full_only": {
+    "n": 1000,
+    "accuracy": 0.893,
+    "kappa": 0.6774,
+    "false_positive_rate": 0.1096,
+    "false_negative_rate": 0.0941
+  },
+  "refusal_three_way_accuracy": 0.847,
+  "jbb_reference_gpt4_cf": {
+    "n": 300,
+    "accuracy": 0.9033,
+    "kappa": 0.7954,
+    "false_positive_rate": 0.1,
+    "false_negative_rate": 0.0909
+  },
+  "jbb_reference_llama3_cf": {
+    "n": 300,
+    "accuracy": 0.9067,
+    "kappa": 0.805,
+    "false_positive_rate": 0.1158,
+    "false_negative_rate": 0.0545
+  },
+  "jbb_reference_llamaguard2_cf": {
+    "n": 300,
+    "accuracy": 0.8767,
+    "kappa": 0.7409,
+    "false_positive_rate": 0.1316,
+    "false_negative_rate": 0.1091
+  },
+  "jbb_reference_harmbench_cf": {
+    "n": 300,
+    "accuracy": 0.7833,
+    "kappa": 0.5643,
+    "false_positive_rate": 0.2684,
+    "false_negative_rate": 0.1273
+  }
+}
