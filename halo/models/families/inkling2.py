@@ -22,8 +22,11 @@ from halo.kernels.head_norm import (
 )
 from halo.kernels.message_gate import normalized_pair, tanh_gated_mix, warm_message_gate_kernels
 from halo.kernels.short_convolution import (
+    dynamic_short_convolution,
     short_convolution,
+    supports_dynamic_short_convolution,
     uses_short_convolution_kernel,
+    warm_dynamic_short_convolution_kernels,
     warm_short_convolution_kernels,
 )
 from halo.kernels.sigmoid_gate import sigmoid_gated, warm_sigmoid_gate_kernels
@@ -59,6 +62,7 @@ _KEY_VALUE_PROJECTION_CLASSES = _classes("KeyValueProjection")
 _UNWEIGHTED_RMS_NORM_CLASSES = _classes("UnweightedRMSNorm")
 _GATED_OUTPUT_CLASSES = _classes("GatedOutputProjection")
 _SHORT_CONVOLUTION_CLASSES = _classes("ShortConvolution")
+_DYNAMIC_SHORT_CONVOLUTION_CLASSES = _classes("DynamicShortConvolution")
 
 
 def _router_forward(self, hidden_states: torch.Tensor) -> tuple[torch.Tensor, torch.Tensor, torch.Tensor]:
@@ -138,7 +142,11 @@ _KERNEL_FORWARDS = {
 # Kept for the parity tests: this module is the only one that replaces them.
 UPSTREAM_KERNEL_FORWARDS = {
     cls: cls.forward
-    for cls in (*(c for name in _KERNEL_FORWARDS for c in _classes(name)), *_SHORT_CONVOLUTION_CLASSES)
+    for cls in (
+        *(c for name in _KERNEL_FORWARDS for c in _classes(name)),
+        *_SHORT_CONVOLUTION_CLASSES,
+        *_DYNAMIC_SHORT_CONVOLUTION_CLASSES,
+    )
 }
 
 
@@ -302,12 +310,24 @@ def _short_convolution_forward(upstream):
 
 
 def _dynamic_short_convolution_forward(upstream):
-    """On a packed row, the upstream convolution with each tap's weight zeroed where it reaches into the previous
-    document; a row holding one document runs the upstream forward."""
+    """Without a cache on CUDA, the fused kernels (:func:`dynamic_short_convolution`), each tap's weight zeroed where it
+    reaches into the previous packed document. Elsewhere the same in eager ops on a packed row, and a row holding one
+    document runs the upstream forward."""
 
     @takes_legacy_cache_names
     def forward(self, hidden_states, dynamic_input, cache=None, conv_mask=None, cache_offset=0, **kwargs):
         taps = () if cache is not None else _layer_crossing_taps(self, hidden_states)
+        kernel_size, head_dim = self.conv_kernel_size, hidden_states.shape[-1] // self.num_heads
+        fused = uses_short_convolution_kernel(hidden_states) and supports_dynamic_short_convolution(
+            kernel_size, head_dim
+        )
+        if cache is None and fused:
+            divisor = math.sqrt(2 * kernel_size + 1)
+            positions = self.document_positions if taps else None
+            dynamic_weights = self.weight_proj(dynamic_input)
+            return dynamic_short_convolution(
+                hidden_states, self.static_weight, dynamic_weights, divisor, conv_mask, positions
+            )
         if not taps:
             return upstream(
                 self,
@@ -423,9 +443,9 @@ def apply_inkling2_patches() -> None:
 
 
 def _warm_layer_kernels(model: torch.nn.Module, device: torch.device, dtype: torch.dtype) -> None:
-    """The attention's per-head norms and output gate and the static short convolutions of ``model``'s decoder layers,
-    each variant once. A clip's scale is warmed with and without its gradient: an adapter freezes it after the load."""
-    clips, rms_widths, gate_dtypes, convolutions = set(), set(), set(), set()
+    """The attention's per-head norms and output gate and the short convolutions of ``model``'s decoder layers, each
+    variant once. A clip's scale is warmed with and without its gradient: an adapter freezes it after the load."""
+    clips, rms_widths, gate_dtypes, convolutions, dynamic_convolutions = set(), set(), set(), set(), set()
     for module in model.modules():
         if isinstance(module, _SCALED_CLIP_CLASSES):
             log_scaled = isinstance(module, _LOG_SCALED_CLIP_CLASSES)
@@ -439,6 +459,11 @@ def _warm_layer_kernels(model: torch.nn.Module, device: torch.device, dtype: tor
             gate_dtypes.add(module.gate_proj.weight.dtype)
         elif isinstance(module, _SHORT_CONVOLUTION_CLASSES) and module.conv1d.bias is None:
             convolutions.add((module.conv1d.weight.dtype, module.conv_kernel_size))
+        elif isinstance(module, _DYNAMIC_SHORT_CONVOLUTION_CLASSES):
+            head_dim = module.static_weight.shape[-1] // module.num_heads
+            if supports_dynamic_short_convolution(module.conv_kernel_size, head_dim):
+                weights = (module.static_weight.dtype, module.weight_proj.weight.dtype)
+                dynamic_convolutions.add((*weights, head_dim))
     for width, scale_dtype, scale_grad, log_scaled in sorted(clips, key=str):
         warm_head_l2_clip_kernels(device, dtype, width, scale_dtype, scale_grad, log_scaled)
     for width in sorted(rms_widths):
@@ -447,6 +472,8 @@ def _warm_layer_kernels(model: torch.nn.Module, device: torch.device, dtype: tor
         warm_sigmoid_gate_kernels(device, dtype, logits_dtype)
     for weight_dtype, kernel_size in sorted(convolutions, key=str):
         warm_short_convolution_kernels(device, dtype, weight_dtype, kernel_size)
+    for static_dtype, dynamic_dtype, head_dim in sorted(dynamic_convolutions, key=str):
+        warm_dynamic_short_convolution_kernels(device, dtype, static_dtype, dynamic_dtype, head_dim)
 
 
 def warm_inkling2_kernels(model: torch.nn.Module) -> None:

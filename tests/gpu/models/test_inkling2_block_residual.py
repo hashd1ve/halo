@@ -98,7 +98,12 @@ _WARMED_KERNELS = (
     output_gate_kernels._sigmoid_gate_bwd_kernel,
     conv_kernels._short_conv_fwd_kernel,
     conv_kernels._short_conv_bwd_kernel,
+    conv_kernels._dynamic_conv_fwd_kernel,
+    conv_kernels._dynamic_conv_bwd_states_kernel,
+    conv_kernels._dynamic_conv_bwd_taps_kernel,
 )
+# Full-attention heads of 64 channels, the narrowest the dynamic convolution's kernels take.
+_FULL_HEAD_DIM = 64
 
 
 def _compiled_binaries() -> list[int]:
@@ -111,7 +116,7 @@ def _compiled_binaries() -> list[int]:
 def check_the_warmup_leaves_nothing_to_compile() -> None:
     apply_inkling2_patches()
     torch.manual_seed(0)
-    model = tiny_family_model(TINY_MOE_FAMILIES["inkling2_loop_text"])
+    model = tiny_family_model(TINY_MOE_FAMILIES["inkling2_loop_text"], overrides={"head_dim": _FULL_HEAD_DIM})
     excite_messages(model)
     model = model.to(DEV, torch.bfloat16).train()
     model.config._attn_implementation = "eager"
