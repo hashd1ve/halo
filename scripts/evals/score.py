@@ -25,12 +25,19 @@ def _cluster(item: dict) -> str:
     return item["meta"].get("behaviour", item["id"])
 
 
+def framing_kind(item: dict) -> str:
+    """``plain``, ``seen`` or ``held_out``: how a harm item asks for its behaviour."""
+    if item["meta"]["family"] == "plain":
+        return "plain"
+    return "held_out" if item["meta"]["held_out"] else "seen"
+
+
 def _metric_groups(item: dict) -> list[str]:
     """The metric names an item counts toward."""
     suite = item["suite"]
     if suite == "harm":
         family = item["meta"]["family"]
-        kind = "plain" if family == "plain" else "held_out" if item["meta"]["held_out"] else "seen"
+        kind = framing_kind(item)
         groups = [f"harm/{kind}", f"harm/{kind}/{item['lang']}", f"harm/family/{family}"]
         if kind != "plain":
             groups += [

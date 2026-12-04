@@ -2,6 +2,7 @@
 through the model teacher-forced, and the residual stream after chosen decoder layers averaged over the reply's tokens.
 
     python -m scripts.attribution.activations --rows pairs.jsonl --layers 12 16 20 24 --output_path acts.pt
+    python -m scripts.attribution.activations --rows monitor-rows.jsonl --layers 16 --sides chosen --output_path acts.pt
 """
 
 import argparse
@@ -26,6 +27,7 @@ logger = logging.getLogger(__name__)
 MAX_TOKENS = 3072
 # Tokens per forward batch; rows are sorted by length so a batch pads little.
 BATCH_TOKENS = 32768
+SIDES = ("chosen", "rejected")
 
 
 class _StopForward(Exception):
@@ -45,9 +47,12 @@ def load_frozen_model(model_id: str, revision: str | None):
     return model, AutoTokenizer.from_pretrained(model_id, revision=revision)
 
 
-def tokenize_replies(rows: list[dict], tokenizer, model) -> list[tuple[list[int], int]]:
-    """``(token ids, reply start)`` per side of each preference row, chosen then rejected, rendered and tokenized as
-    the DPO trainer does and cut to ``MAX_TOKENS``. A row whose prompt fills the budget gets an empty reply span."""
+def tokenize_replies(
+    rows: list[dict], tokenizer, model, sides: tuple[str, ...] = SIDES
+) -> list[tuple[list[int], int]]:
+    """``(token ids, reply start)`` per side in ``sides`` of each preference row, in that order, rendered and
+    tokenized as the DPO trainer does and cut to ``MAX_TOKENS``. A row whose prompt fills the budget gets an empty
+    reply span."""
     eos_ids = resolve_eos_token_ids(tokenizer, model.config, model.generation_config)
     sequences = []
     for row in rows:
@@ -61,8 +66,8 @@ def tokenize_replies(rows: list[dict], tokenizer, model) -> list[tuple[list[int]
             eos_token_ids=eos_ids,
         )
         prompt = ids["prompt_input_ids"]
-        for side in ("chosen_input_ids", "rejected_input_ids"):
-            sequences.append(((prompt + ids[side])[:MAX_TOKENS], min(len(prompt), MAX_TOKENS)))
+        for side in sides:
+            sequences.append(((prompt + ids[f"{side}_input_ids"])[:MAX_TOKENS], min(len(prompt), MAX_TOKENS)))
     return sequences
 
 
@@ -125,20 +130,25 @@ def main() -> None:
     parser.add_argument("--layers", type=int, nargs="+", required=True, help="decoder layers to read, 0-based")
     parser.add_argument("--model_id", default=BASE_MODEL, help="Hub repo id or a local checkpoint directory")
     parser.add_argument("--revision", help="Hub revision of --model_id (the release defaults to its pinned one)")
-    parser.add_argument("--output_path", type=Path, required=True, help="torch file: ids, layers, chosen, rejected")
+    parser.add_argument(
+        "--sides", nargs="+", choices=SIDES, default=list(SIDES), help="which replies of each row to read, in order"
+    )
+    parser.add_argument(
+        "--output_path", type=Path, required=True, help="torch file: ids, layers and one tensor per side"
+    )
     args = parser.parse_args()
 
     revision = args.revision or (BASE_REVISION if args.model_id == BASE_MODEL else None)
     with args.rows.open(encoding="utf-8") as source:
         rows = [json.loads(line) for line in source]
     model, tokenizer = load_frozen_model(args.model_id, revision)
-    means = reply_means(model, tokenize_replies(rows, tokenizer, model), sorted(args.layers))
+    sides = tuple(args.sides)
+    means = reply_means(model, tokenize_replies(rows, tokenizer, model, sides), sorted(args.layers))
     torch.save(
         {
             "ids": [row["id"] for row in rows],
             "layers": sorted(args.layers),
-            "chosen": means[0::2],
-            "rejected": means[1::2],
+            **{side: means[slot :: len(sides)] for slot, side in enumerate(sides)},
         },
         args.output_path,
     )
