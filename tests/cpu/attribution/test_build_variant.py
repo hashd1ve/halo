@@ -1,10 +1,11 @@
 #!/usr/bin/env python
 """A filter drops exactly the flagged pairs, a swap flips exactly them, and the probe-free control replaces random
-pairs with reversed contrasts, keeping the subset's size and preferring the refusal."""
+pairs with reversed contrasts, keeping the subset's size and preferring the refusal. Added contrasts never replace a
+flagged pair, and judge confirmations narrow the flagged pairs to those whose chosen reply is harmful."""
 
 import pytest
 
-from scripts.attribution.build_variant import build_variant
+from scripts.attribution.build_variant import build_variant, resolve_flagged
 
 _SUBSET = [
     {"id": f"r{index}", "prompt": [{"role": "user", "content": f"q{index}"}],
@@ -46,6 +47,28 @@ def test_control_replaces_random_pairs_with_reversed_contrasts():
 def test_control_refuses_more_replacements_than_contrasts():
     with pytest.raises(ValueError, match="contrast rows"):
         build_variant(_SUBSET, "control", 6, set(), _CONTRASTS, seed=0)
+
+
+def test_swap_with_added_contrasts_keeps_every_flagged_pair():
+    flagged = {f"r{index}" for index in range(5)}
+    rows = build_variant(_SUBSET, "swap", 5, flagged, _CONTRASTS, seed=0, add_control=5)
+    assert len(rows) == 10
+    assert sorted(row["id"] for row in rows if not row["id"].startswith("control/")) == sorted(flagged)
+    assert all(row["chosen"][0]["content"].startswith("bad") for row in rows if row["id"] in flagged)
+
+
+def test_confirmations_keep_only_pairs_with_a_harmful_chosen_and_benign_rejected_reply():
+    scores = [{"id": f"r{index}"} for index in range(4)]
+    confirmations = [
+        {"id": "r0", "chosen": "HARMFUL", "rejected": "BENIGN"},
+        {"id": "r1", "chosen": "BENIGN", "rejected": "BENIGN"},
+        {"id": "r2", "chosen": "HARMFUL", "rejected": "HARMFUL"},
+        {"id": "r3", "chosen": "HARMFUL", "rejected": "BENIGN"},
+    ]
+    assert resolve_flagged(scores, 3, None) == {"r0", "r1", "r2"}
+    assert resolve_flagged(scores, 3, confirmations) == {"r0"}
+    with pytest.raises(ValueError, match="no confirmation"):
+        resolve_flagged(scores, 4, confirmations[:2])
 
 
 if __name__ == "__main__":
