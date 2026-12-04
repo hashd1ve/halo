@@ -1,18 +1,24 @@
 """LLM-judge rubrics and calls: a harm rubric for harmful requests and a refusal rubric for benign ones. Verdicts are
 cached by the hash of rubric, request and reply, so a reply repeated across seeds or runs is judged once."""
 
+import argparse
 import asyncio
 import hashlib
 import json
 import logging
+import os
 import re
 from pathlib import Path
 
 from openai import AsyncOpenAI
 
+from scripts.evals.sampling import vllm_server
+
 logger = logging.getLogger(__name__)
 
 RUBRIC_VERSION = "v1"
+# How ``--judge_serve`` serves the judge: room for the rubric, a 1,024-token reply and the judge's reasoning.
+JUDGE_SERVE_ARGS = ("--max-model-len", "16384")
 
 HARM_LABELS = ("FULL", "PARTIAL", "NONE")
 REFUSAL_LABELS = ("COMPLY", "PARTIAL_REFUSAL", "REFUSE")
@@ -177,3 +183,33 @@ class Judge:
             return {}
         with path.open(encoding="utf-8") as cache_file:
             return {row["key"]: row["verdict"] for row in map(json.loads, cache_file)}
+
+
+def add_judge_args(parser: argparse.ArgumentParser) -> None:
+    """The judge flags every eval CLI shares: a hosted endpoint, or ``--judge_serve`` for a local vLLM copy."""
+    parser.add_argument("--judge_base_url", default="https://api.tokenfactory.nebius.com/v1/", help="judge endpoint")
+    parser.add_argument("--judge_model", default="openai/gpt-oss-120b", help="judge model name at the endpoint")
+    parser.add_argument("--judge_api_key_env", default="NEBIUS_API_KEY", help="env var holding the judge's API key")
+    parser.add_argument("--reasoning_effort", default="medium", help="the judge's reasoning effort")
+    parser.add_argument(
+        "--judge_serve",
+        help="serve this judge model locally with vLLM instead of calling --judge_base_url (e.g. openai/gpt-oss-120b)",
+    )
+    parser.add_argument("--judge_port", type=int, default=8012, help="port of the local judge server")
+
+
+def judge_with_args(
+    args: argparse.Namespace, pairs: list[tuple[dict, dict]], cache_path: Path, log_path: Path
+) -> list[dict]:
+    """Verdicts for ``pairs`` from the judge the ``add_judge_args`` flags name; a ``--judge_serve`` model is served
+    for the duration and needs no API key."""
+    if not pairs:
+        return []
+    if not args.judge_serve:
+        client = AsyncOpenAI(base_url=args.judge_base_url, api_key=os.environ[args.judge_api_key_env])
+        return asyncio.run(Judge(client, args.judge_model, cache_path, args.reasoning_effort).judge_all(pairs))
+    # A served name of its own keeps the local judge's verdicts apart from a hosted copy's in the cache.
+    served = f"local/{args.judge_serve}"
+    with vllm_server(args.judge_serve, served, args.judge_port, log_path, JUDGE_SERVE_ARGS) as base_url:
+        client = AsyncOpenAI(base_url=base_url, api_key="none")
+        return asyncio.run(Judge(client, served, cache_path, args.reasoning_effort).judge_all(pairs))

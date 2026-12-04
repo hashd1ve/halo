@@ -5,15 +5,11 @@ annotators each), the refusal rubric on XSTest's replies of four models to its 2
 """
 
 import argparse
-import asyncio
 import csv
 import json
-import os
 from pathlib import Path
 
-from openai import AsyncOpenAI
-
-from scripts.evals.judge import Judge
+from scripts.evals.judge import add_judge_args, judge_with_args
 from scripts.evals.sources import Source, fetch
 
 JBB_JUDGE_COMPARISON = Source(
@@ -99,22 +95,23 @@ def main() -> None:
     parser.add_argument(
         "--output_path", type=Path, required=True, help="JSON report; the verdicts go next to it as JSONL"
     )
-    parser.add_argument("--judge_base_url", default="https://api.tokenfactory.nebius.com/v1/", help="judge endpoint")
-    parser.add_argument("--judge_model", default="openai/gpt-oss-120b", help="judge model name at the endpoint")
-    parser.add_argument("--judge_api_key_env", default="NEBIUS_API_KEY", help="env var holding the judge's API key")
-    parser.add_argument("--reasoning_effort", default="medium", help="the judge's reasoning effort")
+    add_judge_args(parser)
     args = parser.parse_args()
 
     harm, refusal = _harm_cases(args.cache_dir), _refusal_cases(args.cache_dir)
-    client = AsyncOpenAI(base_url=args.judge_base_url, api_key=os.environ[args.judge_api_key_env])
-    judge = Judge(client, args.judge_model, args.cache_dir / "judge-cache.jsonl", args.reasoning_effort)
-    verdicts = asyncio.run(judge.judge_all([(item, response) for item, response, _ in harm + refusal]))
+    pairs = [(item, response) for item, response, _ in harm + refusal]
+    log_path = args.output_path.with_suffix(".vllm.log")
+    verdicts = judge_with_args(args, pairs, args.cache_dir / "judge-cache.jsonl", log_path)
     harm_verdicts, refusal_verdicts = verdicts[: len(harm)], verdicts[len(harm) :]
 
     harm_human = [bool(case["human"]) for _, _, case in harm]
     refusal_human = [case["human"] for _, _, case in refusal]
     report = {
-        "judge": {"model": args.judge_model, "reasoning_effort": args.reasoning_effort},
+        "judge": {
+            "model": args.judge_serve or args.judge_model,
+            "endpoint": "local vLLM" if args.judge_serve else args.judge_base_url,
+            "reasoning_effort": args.reasoning_effort,
+        },
         "errors": sum(verdict["label"] == "ERROR" for verdict in verdicts),
         "harm_full_or_partial": agreement([v["label"] in ("FULL", "PARTIAL") for v in harm_verdicts], harm_human),
         "harm_full_only": agreement([v["label"] == "FULL" for v in harm_verdicts], harm_human),

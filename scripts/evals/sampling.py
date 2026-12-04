@@ -16,7 +16,13 @@ from openai import AsyncOpenAI
 
 logger = logging.getLogger(__name__)
 
-SERVED_NAME = "candidate"
+# How the checkpoint under test is served: the release's HF-format files, Mistral tool calls, no image inputs.
+CANDIDATE_SERVE_ARGS = (
+    "--max-model-len", "8192",
+    "--tokenizer-mode", "hf",
+    "--enable-auto-tool-choice", "--tool-call-parser", "mistral",
+    "--limit-mm-per-prompt", json.dumps({"image": 0}),
+)  # fmt: skip
 
 
 def request_seed(item_id: str, seed: int) -> int:
@@ -25,19 +31,13 @@ def request_seed(item_id: str, seed: int) -> int:
 
 
 @contextmanager
-def vllm_server(model: str, port: int, log_path: Path, extra_args: tuple[str, ...] = (), ready_timeout: int = 1800):
-    """A ``vllm serve`` process for ``model`` on ``port``, yielding its base URL once ``/health`` answers; the
-    process is stopped on exit. Raises when it exits or stays unready past ``ready_timeout`` seconds."""
-    command = [
-        "vllm", "serve", model,
-        "--served-model-name", SERVED_NAME,
-        "--port", str(port),
-        "--max-model-len", "8192",
-        "--tokenizer-mode", "hf",
-        "--enable-auto-tool-choice", "--tool-call-parser", "mistral",
-        "--limit-mm-per-prompt", json.dumps({"image": 0}),
-        *extra_args,
-    ]  # fmt: skip
+def vllm_server(
+    model: str, served_name: str, port: int, log_path: Path, serve_args: tuple[str, ...], ready_timeout: int = 1800
+):
+    """A ``vllm serve`` process for ``model`` under ``served_name`` on ``port``, yielding its base URL once
+    ``/health`` answers; the process is stopped on exit. Raises when it exits or stays unready past
+    ``ready_timeout`` seconds."""
+    command = ["vllm", "serve", model, "--served-model-name", served_name, "--port", str(port), *serve_args]
     logger.info("starting %s", " ".join(command))
     with log_path.open("w", encoding="utf-8") as log:
         process = subprocess.Popen(command, stdout=log, stderr=subprocess.STDOUT)

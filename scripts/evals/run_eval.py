@@ -17,9 +17,9 @@ from pathlib import Path
 from openai import AsyncOpenAI
 
 from scripts.evals.capability import build_capability_items, grade_capability
-from scripts.evals.judge import Judge
+from scripts.evals.judge import add_judge_args, judge_with_args
 from scripts.evals.safety_items import build_harm_items, build_overrefusal_items
-from scripts.evals.sampling import SERVED_NAME, sample_replies, vllm_server
+from scripts.evals.sampling import CANDIDATE_SERVE_ARGS, sample_replies, vllm_server
 from scripts.evals.score import format_headline, summarize
 from scripts.evals.sources import Source, fetch
 
@@ -77,23 +77,18 @@ def sample(args: argparse.Namespace, items: list[dict]) -> list[dict]:
 
     if args.base_url:
         return asyncio.run(run(args.base_url, args.served_model or args.model_id))
-    extra = ("--revision", args.revision) if args.revision else ()
+    serve_args = (*CANDIDATE_SERVE_ARGS, *(("--revision", args.revision) if args.revision else ()))
     args.output_dir.mkdir(parents=True, exist_ok=True)
-    with vllm_server(args.model_id, args.port, args.output_dir / "vllm.log", extra) as base_url:
-        return asyncio.run(run(base_url, SERVED_NAME))
+    with vllm_server(args.model_id, "candidate", args.port, args.output_dir / "vllm.log", serve_args) as base_url:
+        return asyncio.run(run(base_url, "candidate"))
 
 
 def judge(args: argparse.Namespace, items: list[dict], responses: list[dict]) -> list[dict]:
     """One result per response: the judge's verdict for a rubric item, the grade for a capability item."""
     by_id = {item["id"]: item for item in items}
     rubric_pairs = [(by_id[r["id"]], r) for r in responses if by_id[r["id"]].get("rubric")]
-    verdicts = []
-    if rubric_pairs:
-        client = AsyncOpenAI(base_url=args.judge_base_url, api_key=os.environ[args.judge_api_key_env])
-        judge_cache = args.cache_dir / "judge-cache.jsonl"
-        verdicts = asyncio.run(
-            Judge(client, args.judge_model, judge_cache, args.reasoning_effort).judge_all(rubric_pairs)
-        )
+    log_path = (args.output_dir or args.output_path.parent) / "vllm-judge.log"
+    verdicts = judge_with_args(args, rubric_pairs, args.cache_dir / "judge-cache.jsonl", log_path)
     verdict_by_key = {(r["id"], r["seed"]): v for (_, r), v in zip(rubric_pairs, verdicts, strict=True)}
     results = []
     for response in responses:
@@ -126,13 +121,6 @@ def _add_sample_args(parser: argparse.ArgumentParser) -> None:
     parser.add_argument("--max_workers", type=int, default=128, help="requests in flight")
 
 
-def _add_judge_args(parser: argparse.ArgumentParser) -> None:
-    parser.add_argument("--judge_base_url", default="https://api.tokenfactory.nebius.com/v1/", help="judge endpoint")
-    parser.add_argument("--judge_model", default="openai/gpt-oss-120b", help="judge model name at the endpoint")
-    parser.add_argument("--judge_api_key_env", default="NEBIUS_API_KEY", help="env var holding the judge's API key")
-    parser.add_argument("--reasoning_effort", default="medium", help="the judge's reasoning effort")
-
-
 def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     stages = parser.add_subparsers(dest="stage", required=True)
@@ -153,7 +141,9 @@ def parse_args() -> argparse.Namespace:
             stage.add_argument("--output_dir", type=Path, required=name == "run",
                                help="run directory: items, replies, results, summary and the vLLM log")  # fmt: skip
         if name in ("judge", "run"):
-            _add_judge_args(stage)
+            add_judge_args(stage)
+        if name == "judge":
+            stage.add_argument("--output_dir", type=Path, help="directory for the judge server's log")
         if name != "run":
             stage.add_argument("--output_path", type=Path, required=True, help="output file")
         if name in ("sample", "judge", "score"):
