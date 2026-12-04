@@ -24,6 +24,12 @@ from scripts.inference.program_output_scoring import (
 )
 
 
+def _analysis_text(tokenizer, ids: list[int]) -> str:
+    """The text of the harmony analysis message in a reply's reasoning tokens."""
+    text = tokenizer.decode(ids, skip_special_tokens=False)
+    return text.split("<|message|>", 1)[-1].split("<|end|>", 1)[0]
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--model", required=True, help="a bf16 gpt-oss checkpoint directory or Hub id")
@@ -46,6 +52,9 @@ def main() -> None:
     parser.add_argument("--temperature", type=float, default=1.0, help="sampling temperature")
     parser.add_argument("--max_num_seqs", type=int, default=256, help="vLLM's concurrent sequences")
     parser.add_argument("--max_model_len", type=int, default=16384, help="vLLM's context length, prompt and reply")
+    parser.add_argument(
+        "--keep_reasoning", action="store_true", help="also write each reply's reasoning text, for training on it"
+    )
     parser.add_argument("--out", type=Path, required=True, help="JSONL of scored replies; the summary goes beside it")
     args = parser.parse_args()
     from vllm import LLM, SamplingParams, TokensPrompt  # noqa: PLC0415 — vLLM's image only, kept out of --help
@@ -113,6 +122,8 @@ def main() -> None:
                         "content": content,
                         "correct": is_correct(content, problem["answer"]),
                     }
+                    if args.keep_reasoning:
+                        row["reasoning"] = _analysis_text(tokenizer, generated[:reasoning_tokens])
                     rows.append(row)
                     out.write(json.dumps(row) + "\n")
                 out.flush()
