@@ -1,0 +1,68 @@
+# SFT — looped gpt-oss-20b (layers 8-15 run three passes) on program-output traces, one GPU: LoRA on attention, the
+# loop's message gates trained whole. Its control is gptoss-20b-program-output-lora.yaml, the same run without the loop.
+# Build the looped checkpoint over the release first; its gates load at zero, so it starts as the release:
+#   python scripts/before_training/build_gpt_oss_loop_checkpoint.py --span 8:16 --out checkpoints/gpt-oss-20b-loop-8-16
+# The traces come from scripts/before_training/build_program_output_sft.py (agent-docs/models/gpt-oss.md#looped-gpt-oss).
+# Launch: PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True python scripts/training/sft.py <this config>
+
+# --- Model ---
+model_name_or_path: checkpoints/gpt-oss-20b-loop-8-16
+
+# --- Dataset ---
+dataset:
+- data/program-output/sft.jsonl
+conversation_field: messages
+test_size: 0.02
+# Harmony renders the trace as an analysis message closed by <|end|> and the answer as a final message closed by
+# <|return|>; this marker trains both (agent-docs/models/gpt-oss.md#chat-template).
+chat_template: jinja-templates/gpt-oss/gpt-oss-harmony.jinja
+force_chat_template: true
+assistant_message_template: <|start|>assistant
+
+# --- Attention & MoE ---
+reset_sinks: false            # the release's sinks stay live and frozen, as the model serves
+attn_implementation: eager    # carries the sinks on Hopper; FA4 on Blackwell
+moe_balancing: none           # the router is frozen
+
+# --- LoRA ---
+use_peft: true
+lora_r: 32
+lora_alpha: 64
+lora_target_modules:
+- q_proj
+- k_proj
+- v_proj
+- o_proj
+lora_modules_to_save:
+- attn_message_gate
+- mlp_message_gate
+
+# --- Training ---
+per_device_train_batch_size: 2
+per_device_eval_batch_size: 2
+gradient_accumulation_steps: 8
+num_train_epochs: 1.0
+gradient_checkpointing: true
+gradient_checkpointing_kwargs:
+  use_reentrant: false
+learning_rate: 1.0e-04
+lr_scheduler_type: cosine
+warmup_steps: 16
+
+# --- Sequence Length ---
+max_length: 6144              # the longest trace (4096 reasoning tokens) with its prompt and answer
+packing: false
+
+# --- Output ---
+output_dir: checkpoints/sft-gptoss-20b-loop-program-output-lora
+eval_strategy: steps
+eval_steps: 50
+save_strategy: steps
+save_steps: 1000               # past the last step: the run saves once, at its end
+save_total_limit: 1
+save_only_model: true
+
+# --- Logging ---
+logging_steps: 1
+logging_first_step: true
+report_to: none
