@@ -2,8 +2,7 @@
 """The relative band attention kernel through Inkling 2's ``inkling2_relative_flex`` call at Inkling-2-Mini's shape (24
 query and 8 KV heads of 128, relative extent 1024), against a dense fp64 attention: a row of three documents, the
 second starting on a padded token and the row's last tokens padded, with sinks, on a sliding layer and on a full layer
-split into its near and far parts, the far part on FlexAttention, and unpadded on a full layer whose far part runs on
-FA3. The output and every gradient (query, key, value, relative logits, sinks) are no further from fp64 than
+split into its near and far parts, padded and unpadded. The output and every gradient (query, key, value, relative logits, sinks) are no further from fp64 than
 FlexAttention's; the query that reaches no key attends to its sink alone, a zero output; a token
 count off the tile multiple is refused; the logits kernel gives the matmul's logits and states' gradient to bf16
 rounding, column 0 zero and the rows head-major, and Mini's logits take it; and the switch runs FlexAttention."""
@@ -100,10 +99,7 @@ def check_no_further_from_fp64_than_flex(window: int | None, padded: bool) -> No
     tensors, position_ids, padding_mask, probe = _inputs(padded)
     reference = _reference(tensors, window, position_ids, padding_mask, probe)
     calls = []
-    # Unpadded, a full layer runs its far part on FA3 where it imports.
     function = band_kernels._RelativeBandAttention
-    if window is None and not padded and band_kernels._find_flash_attention_3() is not None:
-        function = band_kernels._SplitBandAttention
     apply = function.apply
 
     def counted(*args):

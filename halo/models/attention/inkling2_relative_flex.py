@@ -1,8 +1,8 @@
 """The ``inkling2_relative_flex`` attention: Inkling 2's attention layers over the batch's rows laid end to end, the
 relative logits read at their compact ``[batch, heads, q_len, rel_extent + 1]`` size, the sinks applied from the softmax
-normalizer. The part with relative logits runs on a Triton kernel for 16-bit inputs on CUDA, a full layer's far part on
-FA3 or FlexAttention, and all of it on compiled FlexAttention otherwise; causality, the window, padding and packed
-documents come from each query's first key. A KV-cache decode step runs the eager attention."""
+normalizer. The part with relative logits runs on a Triton kernel for 16-bit inputs on CUDA and on compiled
+FlexAttention otherwise, a full layer's far part on FlexAttention; causality, the window, padding and packed documents
+come from each query's first key. A KV-cache decode step runs the eager attention."""
 
 from __future__ import annotations
 
@@ -20,8 +20,6 @@ from transformers.modeling_utils import ALL_ATTENTION_FUNCTIONS
 from halo.kernels.relative_band_attention import (
     ROW_MULTIPLE,
     relative_band_attention,
-    relative_band_split_attention,
-    uses_far_attention,
     uses_relative_band_attention,
 )
 
@@ -147,31 +145,6 @@ def _row_reach(
         return first, valid
 
     return _cached(position_ids, padding_mask, ("reach", window, batch, length, row_length), build)
-
-
-def _far_rows(
-    position_ids: torch.Tensor, batch: int, length: int, row_length: int, extent: int
-) -> tuple[torch.Tensor, torch.Tensor, torch.Tensor, int] | None:
-    """A full layer's far part over the rows end to end as FA3's varlen call takes it: per document longer than the
-    extent, its queries from the extent on and its keys up to its end less the extent, the cumulative lengths and the
-    longest; None when no document is longer. One host read of the document starts per forward, kept on
-    ``position_ids``."""
-
-    def build():
-        first, _ = _row_reach(position_ids, None, None, batch, length, row_length)
-        starts = torch.nonzero(first == torch.arange(row_length, device=first.device)).flatten().tolist()
-        ends = [*starts[1:], row_length]
-        documents = [(start, end) for start, end in zip(starts, ends, strict=True) if end - start > extent]
-        if not documents:
-            return None
-        device = first.device
-        q_index = torch.cat([torch.arange(start + extent, end) for start, end in documents]).to(device)
-        k_index = torch.cat([torch.arange(start, end - extent) for start, end in documents]).to(device)
-        lengths = [end - start - extent for start, end in documents]
-        cu_seqlens = torch.tensor([0, *itertools.accumulate(lengths)], dtype=torch.int32, device=device)
-        return q_index, k_index, cu_seqlens, max(lengths)
-
-    return _cached(position_ids, None, ("far", batch, length, row_length, extent), build)
 
 
 def _block_mask(
@@ -328,9 +301,8 @@ def _frozen_as_leaves(*tensors: torch.Tensor) -> tuple[bool, tuple[torch.Tensor,
 def _band_attention(query, key, value, position_bias, sinks, position_ids, padding_mask, scaling, window, split):
     """The attention on the band kernel over the rows end to end, read in the token-major memory the layers'
     projections write (``[batch, q_len, heads, dim]``, handed over as transposed views) and the logits' head-major one:
-    a sliding layer with its sinks folded into the kernel; a full layer's band with its far part on FA3 where it
-    imports and no token is padded, else on FlexAttention, merged through their normalizers before the sinks.
-    Returns ``[batch, q_len, heads, dim]``."""
+    a sliding layer with its sinks folded into the kernel, or a full layer's band, merged with its far part on
+    FlexAttention through their normalizers before the sinks. Returns ``[batch, q_len, heads, dim]``."""
     batch, heads, length, head_dim = query.shape
     extent = position_bias.shape[-1] - 1
     total = batch * length
@@ -347,13 +319,6 @@ def _band_attention(query, key, value, position_bias, sinks, position_ids, paddi
     )
     first, valid = _row_reach(position_ids, padding_mask, window, batch, length, row_length)
     with torch.set_grad_enabled(records_grad), torch.autocast(query.device.type, enabled=False):
-        if split and padding_mask is None and uses_far_attention(query):
-            far = _far_rows(position_ids, batch, length, row_length, extent)
-            if far is not None:
-                out = relative_band_split_attention(query, key, value, bias, first, valid, scaling, sink, far)
-                return out[:total].view(batch, length, heads, head_dim)
-            # No document reaches past the extent: the band is the whole layer.
-            split = False
         if not split:
             out, _ = relative_band_attention(query, key, value, bias, first, valid, scaling, sink)
             return out[:total].view(batch, length, heads, head_dim)
@@ -421,7 +386,7 @@ def register_inkling2_relative_flex() -> str:
         ALL_MASK_ATTENTION_FUNCTIONS.register(INKLING2_RELATIVE_FLEX, inkling2_relative_flex_mask)
         logger.info(
             f"Registered attention '{INKLING2_RELATIVE_FLEX}': Inkling 2's relative logits and sinks on the band "
-            "kernel and FA3 or compiled FlexAttention."
+            "kernel and compiled FlexAttention."
         )
     return INKLING2_RELATIVE_FLEX
 
@@ -444,8 +409,7 @@ def warm_inkling2_relative_flex_kernels(
     model: torch.nn.Module, *, dtype: torch.dtype, device: torch.device | None = None
 ) -> None:
     """Compile, per attention signature of the model, the training and forward-only kernels and graphs of a sliding
-    and a full layer, unpadded and padded (a full layer's far part runs on FA3 unpadded and on FlexAttention padded),
-    and the block-mask graph, so no rank compiles one mid-run. Rank-local; the caller fences it."""
+    and a full layer and the block-mask graph, so no rank compiles one mid-run. Rank-local; the caller fences it."""
     calls = _warmup_calls(model)
     if not calls:
         return
@@ -455,22 +419,17 @@ def warm_inkling2_relative_flex_kernels(
         span = max(call.extent, _TILE)
         seq = 2 * span + 3  # past the relative extent (a sliding layer's window), off the tile edge; two documents
         position_ids = torch.cat([torch.arange(span), torch.arange(seq - span)]).to(device).unsqueeze(0)
-        for records_grad, window, padded in itertools.product((True, False), (call.extent, None), (False, True)):
+        for records_grad, window in itertools.product((True, False), (call.extent, None)):
 
             def zeros(*shape, records_grad=records_grad) -> torch.Tensor:
                 return torch.zeros(shape, device=device, dtype=dtype, requires_grad=records_grad)
-
-            padding_mask = None
-            if padded:
-                padding_mask = torch.ones(1, seq, dtype=torch.long, device=device)
-                padding_mask[0, -1] = 0
 
             out, _ = inkling2_relative_flex_attention(
                 None,
                 zeros(1, call.heads, seq, call.head_dim),
                 zeros(1, call.kv_heads, seq, call.head_dim),
                 zeros(1, call.kv_heads, seq, call.head_dim),
-                padding_mask,
+                None,
                 call.scaling,
                 sliding_window=window,
                 position_bias=zeros(1, call.heads, seq, call.extent + 1),
@@ -480,6 +439,6 @@ def warm_inkling2_relative_flex_kernels(
             if records_grad:
                 out.sum().backward()
     logger.info(
-        f"Compiled the {INKLING2_RELATIVE_FLEX} attention kernels of {len(calls)} call(s) (sliding and full, unpadded "
-        "and padded, training and forward-only)"
+        f"Compiled the {INKLING2_RELATIVE_FLEX} attention kernels of {len(calls)} call(s) (sliding and full, training "
+        "and forward-only)"
     )

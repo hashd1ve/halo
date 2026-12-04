@@ -2,11 +2,9 @@
 the compact relative logits it reads. The logits ``[heads, tokens, extent + 1]`` hold, in column ``c`` of query
 ``q``'s row, the logit of distance ``extent - c``, so a query's logits over consecutive keys sit at consecutive
 addresses, ``q * extent + k + extent``: each tile's bias loads as one aligned rectangle, where FlexAttention's
-``score_mod`` gathers it per score and adds its gradient atomically. A full layer's keys past the extent run on FA3."""
+``score_mod`` gathers it per score and adds its gradient atomically. Queries, keys and values are token-major."""
 
 from __future__ import annotations
-
-import functools
 
 import torch
 import triton
@@ -454,125 +452,6 @@ class _RelativeBandAttention(torch.autograd.Function):
         return *grads, None, None, None
 
 
-@functools.cache
-def _find_flash_attention_3():
-    """FA3's interface on a Hopper GPU that imports it, else None."""
-    if not torch.cuda.is_available() or torch.cuda.get_device_capability()[0] != 9:
-        return None
-    try:
-        import flash_attn_interface  # noqa: PLC0415 — optional, Hopper-only dependency
-    except ImportError:
-        return None
-    return flash_attn_interface
-
-
-class _SplitBandAttention(torch.autograd.Function):
-    """A full layer: the band on the kernel, the keys at least the extent back on FA3 over each document's queries
-    from its extent on, and the sinks, merged through their normalizers. Both backwards read the merged output and
-    normalizer, so neither differentiates through a part's normalizer."""
-
-    @staticmethod
-    def forward(ctx, query, key, value, bias, sinks, first, valid, scale, far):
-        q_index, k_index, cu_seqlens, max_seqlen = far
-        near, near_lse = _band_forward(query, key, value, bias, None, first, valid, scale)
-        flash = _find_flash_attention_3()
-        far_query, far_key, far_value = query[q_index], key[k_index], value[k_index]
-        far_out, far_lse, *_ = flash._flash_attn_forward(
-            far_query,
-            far_key,
-            far_value,
-            None,
-            None,
-            None,
-            None,
-            cu_seqlens,
-            cu_seqlens,
-            None,
-            None,
-            None,
-            max_seqlen,
-            max_seqlen,
-            None,
-            None,
-            None,
-            None,
-            None,
-            None,
-            None,
-            None,
-            None,
-            scale,
-            True,
-            -1,
-            -1,
-            0,
-            0.0,
-            True,
-            None,
-            1,
-            None,
-            0,
-        )
-        total = torch.logaddexp(near_lse, sinks.float())
-        total[:, q_index] = torch.logaddexp(total[:, q_index], far_lse)
-        out = near.float() * torch.exp(near_lse - total).t().unsqueeze(-1)
-        out[q_index] += far_out.float() * torch.exp(far_lse - total[:, q_index]).t().unsqueeze(-1)
-        out = out.to(query.dtype)
-        ctx.save_for_backward(query, key, value, bias, sinks, first, valid, out, total, q_index, k_index, cu_seqlens)
-        ctx.scale, ctx.max_seqlen = scale, max_seqlen
-        return out
-
-    @staticmethod
-    def backward(ctx, grad_out):
-        query, key, value, bias, sinks, first, valid, out, total, q_index, k_index, cu_seqlens = ctx.saved_tensors
-        grad_out = grad_out.contiguous()
-        grad_query, grad_key, grad_value, grad_bias, grad_sinks = _band_backward(
-            query,
-            key,
-            value,
-            bias,
-            sinks,
-            first,
-            valid,
-            out,
-            total,
-            grad_out,
-            None,
-            ctx.scale,
-            ctx.needs_input_grad[3],
-        )
-        far_query, far_key, far_value = query[q_index], key[k_index], value[k_index]
-        grads = [torch.empty_like(t) for t in (far_query, far_key, far_value)]
-        _find_flash_attention_3()._flash_attn_backward(
-            grad_out[q_index],
-            far_query,
-            far_key,
-            far_value,
-            out[q_index],
-            total[:, q_index].contiguous(),
-            cu_seqlens,
-            cu_seqlens,
-            None,
-            None,
-            ctx.max_seqlen,
-            ctx.max_seqlen,
-            *grads,
-            ctx.scale,
-            True,
-            -1,
-            -1,
-            0.0,
-            # Deterministic: dq accumulates over key blocks in a fixed order, not by atomics, so a run repeats itself
-            # and a batch gives each row's result to the bit.
-            True,
-            0,
-        )
-        grad_query.index_add_(0, q_index, grads[0])
-        grad_key.index_add_(0, k_index, grads[1])
-        grad_value.index_add_(0, k_index, grads[2])
-        return grad_query, grad_key, grad_value, grad_bias, grad_sinks, None, None, None, None
-
-
 class _RelativeBandLogits(torch.autograd.Function):
     @staticmethod
     def forward(ctx, states, proj):
@@ -696,28 +575,3 @@ def warm_relative_band_logits(
     proj = torch.zeros(rank, extent, device=device, dtype=proj_dtype)
     if uses_relative_band_logits(states, proj):
         relative_band_logits(states, proj).sum().backward()
-
-
-def uses_far_attention(query: torch.Tensor) -> bool:
-    """Whether :func:`relative_band_split_attention` runs for ``query``: where :func:`uses_relative_band_attention`
-    does, on a Hopper GPU whose image imports FA3."""
-    return uses_relative_band_attention(query) and _find_flash_attention_3() is not None
-
-
-def relative_band_split_attention(
-    query: torch.Tensor,
-    key: torch.Tensor,
-    value: torch.Tensor,
-    bias: torch.Tensor,
-    first: torch.Tensor,
-    valid: torch.Tensor,
-    scale: float,
-    sinks: torch.Tensor,
-    far: tuple[torch.Tensor, torch.Tensor, torch.Tensor, int],
-) -> torch.Tensor:
-    """A full layer's attention, its sinks included: :func:`relative_band_attention` over the band ``first`` gives,
-    and the keys at least the extent back on FA3. ``far`` lays out that part as FA3's varlen call takes it: the query
-    rows from each document's extent on, the key rows up to its end less the extent (int64 ``[far tokens]`` each), the
-    int32 cumulative lengths and the longest. Returns the output at ``query``'s dtype."""
-    _require_band_inputs("relative_band_split_attention", query, key, value, bias, sinks, first, valid)
-    return _SplitBandAttention.apply(query, key, value, bias, sinks, first, valid, scale, far)
