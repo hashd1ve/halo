@@ -102,7 +102,7 @@ def check_no_further_from_fp64_than_flex(window: int | None, padded: bool) -> No
     calls = []
     # Unpadded, a full layer runs its far part on FA3 where it imports.
     function = band_kernels._RelativeBandAttention
-    if window is None and not padded and band_kernels._flash_attention_3() is not None:
+    if window is None and not padded and band_kernels._find_flash_attention_3() is not None:
         function = band_kernels._SplitBandAttention
     apply = function.apply
 
