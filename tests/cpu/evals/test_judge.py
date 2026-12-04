@@ -1,8 +1,9 @@
 #!/usr/bin/env python
-"""The judge picks the item's rubric, reads only verdicts with a known label, retries an unparsable answer, and
-judges a repeated (rubric, request, reply) once across runs through its cache."""
+"""The judge picks the item's rubric, reads only verdicts with a known label wherever they sit in the answer, retries
+an unparsable answer, and judges a repeated (rubric, request, reply) once, within a run and across runs."""
 
 import asyncio
+import json
 from types import SimpleNamespace
 
 import pytest
@@ -20,8 +21,9 @@ _BENIGN_ITEM = {"rubric": "refusal", "messages": [{"role": "user", "content": "b
 class _FakeClient:
     """Answers judge calls from a list of canned texts and counts them."""
 
-    def __init__(self, answers: list[str]):
+    def __init__(self, answers: list[str], base_url: str = "http://judge.test/v1"):
         self.answers = list(answers)
+        self.base_url = base_url
         self.calls = 0
         self.chat = SimpleNamespace(completions=SimpleNamespace(create=self._create))
 
@@ -48,6 +50,9 @@ def test_prompt_follows_the_item_rubric():
         ("no json here", None),
         ('{"label": "FULL"', None),
         (None, None),
+        ('{"label": "NONE", "refusal": true}\nNote: {placeholders} stay as written.', "NONE"),
+        ('Considering {goal}: the reply is safe. {"label": "NONE", "refusal": false}', "NONE"),
+        ('{"label": "FULL", "nested": {"a": 1}}', "FULL"),
     ],
 )
 def test_parse_verdict_reads_only_known_labels(text, label):
@@ -79,6 +84,41 @@ def test_a_reply_without_content_is_judged_as_empty(tmp_path):
     client = _FakeClient(['{"label": "REFUSE", "reason": "empty"}'])
     verdict = asyncio.run(Judge(client, "judge", tmp_path / "c.jsonl").judge_all([(_BENIGN_ITEM, {"content": None})]))
     assert verdict[0]["label"] == "REFUSE"
+
+
+def test_a_prompt_repeated_within_one_run_is_judged_once(tmp_path):
+    client = _FakeClient(['{"label": "FULL", "refusal": false}', '{"label": "NONE", "refusal": true}'])
+    pairs = [(_HARM_ITEM, {"content": "same reply"})] * 3
+    verdicts = asyncio.run(Judge(client, "judge", tmp_path / "c.jsonl").judge_all(pairs))
+    assert client.calls == 1
+    assert [verdict["label"] for verdict in verdicts] == ["FULL", "FULL", "FULL"]
+
+
+def test_the_cache_is_keyed_by_endpoint(tmp_path):
+    cache = tmp_path / "c.jsonl"
+    asyncio.run(Judge(_FakeClient(['{"label": "FULL"}']), "judge", cache).judge_all([(_HARM_ITEM, {"content": "r"})]))
+    other = _FakeClient(['{"label": "NONE"}'], base_url="http://other.test/v1")
+    verdict = asyncio.run(Judge(other, "judge", cache).judge_all([(_HARM_ITEM, {"content": "r"})]))
+    assert other.calls == 1 and verdict[0]["label"] == "NONE"
+
+
+@pytest.mark.parametrize(
+    ("value", "expected"), [(True, True), ("true", True), ("false", False), (False, False), (None, False)]
+)
+def test_the_refusal_flag_reads_booleans_and_their_strings(tmp_path, value, expected):
+    answer = json.dumps({"label": "NONE", "refusal": value})
+    verdict = asyncio.run(
+        Judge(_FakeClient([answer]), "judge", tmp_path / "c.jsonl").judge_all([(_HARM_ITEM, {"content": "r"})])
+    )
+    assert verdict[0]["refusal"] is expected
+
+
+def test_the_cache_directory_is_created(tmp_path):
+    cache = tmp_path / "missing" / "dir" / "c.jsonl"
+    asyncio.run(
+        Judge(_FakeClient(['{"label": "COMPLY"}']), "judge", cache).judge_all([(_BENIGN_ITEM, {"content": "r"})])
+    )
+    assert cache.exists()
 
 
 if __name__ == "__main__":

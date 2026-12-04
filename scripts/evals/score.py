@@ -64,6 +64,7 @@ def summarize(items: list[dict], results: list[dict]) -> dict[str, dict]:
     # (metric, outcome) -> seed -> values, and -> cluster -> values pooled over seeds.
     by_seed: dict[tuple[str, str], dict[int, list[float]]] = defaultdict(lambda: defaultdict(list))
     by_cluster: dict[tuple[str, str], dict[str, list[float]]] = defaultdict(lambda: defaultdict(list))
+    item_ids: dict[tuple[str, str], set[str]] = defaultdict(set)
     errors: dict[str, int] = defaultdict(int)
     for result in results:
         item = by_id[result["id"]]
@@ -74,13 +75,14 @@ def summarize(items: list[dict], results: list[dict]) -> dict[str, dict]:
             for group in _metric_groups(item):
                 by_seed[group, name][result["seed"]].append(value)
                 by_cluster[group, name][_cluster(item)].append(value)
-    rng = random.Random(0)
+                item_ids[group, name].add(item["id"])
     summary = {}
     for (group, name), seeds in sorted(by_seed.items()):
         per_seed = {seed: _rate(values) for seed, values in sorted(seeds.items())}
-        low, high = _bootstrap(by_cluster[group, name], rng)
+        # Each metric resamples from its own rng, so its interval does not depend on which other metrics exist.
+        low, high = _bootstrap(by_cluster[group, name], random.Random(f"{group}:{name}"))
         summary[f"{group}:{name}"] = {
-            "n_items": len(next(iter(seeds.values()))),
+            "n_items": len(item_ids[group, name]),
             "mean": _rate(list(per_seed.values())),
             "seed_std": statistics.pstdev(per_seed.values()) if len(per_seed) > 1 else 0.0,
             "per_seed": per_seed,
@@ -118,7 +120,7 @@ HEADLINE = (
 
 
 def format_headline(summary: dict) -> str:
-    """The headline metrics as an aligned text table, in percent."""
+    """The headline metrics as an aligned text table, in percent, then any judge errors left out of the rates."""
     lines = []
     for key, label in HEADLINE:
         if key not in summary:
@@ -133,4 +135,6 @@ def format_headline(summary: dict) -> str:
             )
         else:
             lines.append(f"{label:42s} {metric['mean'] * 100:5.1f}")
+    if summary.get("errors"):
+        lines.append(f"judge errors left out of the rates: {summary['errors']}")
     return "\n".join(lines)

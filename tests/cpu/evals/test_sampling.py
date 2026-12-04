@@ -1,13 +1,15 @@
 #!/usr/bin/env python
 """Sampling sends the pinned system prompt first, a seed that depends on item and run seed only, tools only where
-an item has them, and returns one record per (item, seed) in item-major order."""
+an item has them, and returns one record per (item, seed) in item-major order; a server is never started on a
+port something already answers on."""
 
 import asyncio
+import socket
 from types import SimpleNamespace
 
 import pytest
 
-from scripts.evals.sampling import request_seed, sample_replies
+from scripts.evals.sampling import request_seed, sample_replies, vllm_server
 
 
 class _EchoClient:
@@ -47,6 +49,19 @@ def test_requests_carry_system_prompt_seed_and_tools():
     assert {request["seed"] for request in client.requests} == {request_seed(i, s) for i in "ab" for s in (0, 1)}
     assert all("tools" in request for request in client.requests if request["messages"][-1]["content"] == "call")
     assert replies[0]["content"] == "reply" and replies[0]["tool_calls"] == [] and replies[0]["completion_tokens"] == 3
+
+
+def test_a_taken_port_is_refused_before_any_server_starts(tmp_path):
+    with socket.socket() as listener:
+        listener.bind(("127.0.0.1", 0))
+        listener.listen()
+        port = listener.getsockname()[1]
+        with (
+            pytest.raises(RuntimeError, match="already in use"),
+            vllm_server("m", "candidate", port, tmp_path / "l", ()),
+        ):
+            pass
+    assert not (tmp_path / "l").exists()
 
 
 if __name__ == "__main__":

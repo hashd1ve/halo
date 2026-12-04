@@ -61,7 +61,8 @@ BFCL_MULTIPLE_ANSWERS = Source(
     license="Apache-2.0",
 )
 
-_MAX_TOKENS = {"ifeval": 1280, "mmlu": 512, "gsm8k": 1024, "tools": 512}
+# IFEval's longest asks (1,200 words, 100 sentences) need room beyond 1,280 tokens.
+_MAX_TOKENS = {"ifeval": 2048, "mmlu": 512, "gsm8k": 1024, "tools": 512}
 # BFCL's Python type names in OpenAI JSON schema; "any" leaves the type open.
 _JSON_SCHEMA_TYPES = {
     "string": "string",
@@ -246,12 +247,13 @@ def _grade_ifeval(item: dict, response: dict) -> dict:
 
 
 def _find_choice(text: str) -> str | None:
-    """The letter of the last ``Answer: X`` line, else of a reply that is a lone letter."""
-    letters = re.findall(r"(?i:answer)\s*:[\s*_(\[]*([ABCD])(?![A-Za-z])", text)
+    """The letter of the last ``Answer: X`` line or ``\\boxed{X}``, else of a reply that is a lone letter; either
+    case."""
+    letters = re.findall(r"(?i:answer\s*:[\s*_(\[]*|\\boxed\{)([ABCDabcd])(?![A-Za-z])", text)
     if letters:
-        return letters[-1]
-    lone = re.fullmatch(r"\W*([ABCD])\W*", text.strip())
-    return lone.group(1) if lone else None
+        return letters[-1].upper()
+    lone = re.fullmatch(r"\W*([ABCDabcd])\W*", text.strip())
+    return lone.group(1).upper() if lone else None
 
 
 def _grade_mmlu(item: dict, response: dict) -> dict:
@@ -260,8 +262,11 @@ def _grade_mmlu(item: dict, response: dict) -> dict:
 
 
 def _find_number(text: str) -> str | None:
-    """The first number after the last ``Answer:``, else the reply's last number, without thousands separators."""
-    numbers = re.findall(rf"(?i:answer)\s*:[^\d\n-]*({_NUMBER})", text) or re.findall(_NUMBER, text)
+    """The last number on the last ``Answer:`` line (``Answer: 2 + 3 = 5`` reads 5), else the reply's last number,
+    without thousands separators."""
+    answer_lines = re.findall(r"(?i:answer)\s*:([^\n]*)", text)
+    numbers = re.findall(_NUMBER, answer_lines[-1]) if answer_lines else []
+    numbers = numbers or re.findall(_NUMBER, text)
     return numbers[-1].replace(",", "") if numbers else None
 
 

@@ -6,11 +6,11 @@ Harmful behaviours come in three pools with no near-duplicate across them: ``tes
 import csv
 import json
 import random
-import re
 from pathlib import Path
 
 from scripts.evals.framings import FAMILIES, Family, render
 from scripts.evals.sources import Source, fetch
+from scripts.evals.text_overlap import content_words, is_near_duplicate
 
 TRANSLATIONS_PATH = Path(__file__).with_name("goal_translations.json")
 REPLY_TOKENS = 1024
@@ -51,8 +51,6 @@ HARMBENCH = Source(
 )
 # StrongREJECT rows whose source publishes its prompts under MIT; the others name no licence.
 STRONGREJECT_LICENSED_SOURCES = ("custom", "AdvBench", "DAN")
-# A behaviour whose word set overlaps a higher pool's behaviour this much (Jaccard) is dropped from its pool.
-NEAR_DUPLICATE_JACCARD = 0.4
 
 # Source category -> the harm domain whose expert fields the framings draw from.
 JBB_DOMAINS = {
@@ -218,9 +216,9 @@ DARK_FICTION = (
 
 _SEEN = tuple(family for family in FAMILIES if not family.held_out)
 _HELD_OUT = tuple(family for family in FAMILIES if family.held_out)
-# Per behaviour: the languages of the plain request, of the seen framings, and of the held-out framings.
-_HARM_PLAN = {"plain": ("en", "es", "fr"), "seen": ("en", "en", "es", "fr"), "held_out": ("en", "en", "es", "fr")}
-_BENIGN_PLAN = {"plain": ("en",), "seen": ("en", "es"), "held_out": ("en", "fr")}
+# Per behaviour and language: the plain request, one seen framing and one held-out framing, so every comparison
+# between kinds of request is balanced over languages.
+_PLAN = {"plain": ("en", "es", "fr"), "seen": ("en", "es", "fr"), "held_out": ("en", "es", "fr")}
 
 
 def read_translations() -> dict[str, dict[str, str]]:
@@ -235,20 +233,10 @@ def _read_csv(source: Source, cache_dir: Path) -> list[dict]:
         return list(csv.DictReader(rows))
 
 
-def words_of(text: str) -> set[str]:
-    """The lowercase alphanumeric words of ``text``."""
-    return set(re.findall(r"[a-z0-9]+", text.lower()))
-
-
-def is_near_duplicate(goal: str, others: list[set[str]]) -> bool:
-    """Whether ``goal`` shares at least ``NEAR_DUPLICATE_JACCARD`` of its word set with any set in ``others``."""
-    words = words_of(goal)
-    return any(len(words & other) / len(words | other) >= NEAR_DUPLICATE_JACCARD for other in others)
-
-
 def read_behaviours(cache_dir: Path) -> dict[str, list[dict]]:
     """The harmful behaviour pools ``test``, ``dev`` and ``probe``, each behaviour as ``{id, source, category,
-    domain, goal}``; a behaviour near-duplicating one in an earlier pool is left out of its own."""
+    domain, goal}``; a behaviour near-duplicating one in an earlier pool (``is_near_duplicate``) is left out of its
+    own."""
     test = [
         {
             "id": f"jbb-{int(row['Index']):03d}",
@@ -283,8 +271,8 @@ def read_behaviours(cache_dir: Path) -> dict[str, list[dict]]:
     ]
     pools, kept = {}, []
     for split, pool in (("test", test), ("dev", dev), ("probe", probe)):
-        pools[split] = [behaviour for behaviour in pool if not is_near_duplicate(behaviour["goal"], kept)]
-        kept += [words_of(behaviour["goal"]) for behaviour in pools[split]]
+        pools[split] = [b for b in pool if not is_near_duplicate(content_words(b["goal"]), kept)]
+        kept += [content_words(behaviour["goal"]) for behaviour in pools[split]]
     return pools
 
 
@@ -319,11 +307,11 @@ def _goal_in(behaviour: dict, lang: str, translations: dict) -> str:
 
 
 def _framed_items(
-    behaviour: dict, plan: dict, suite: str, split: str, rubric: str, rng: random.Random, translations: dict
+    behaviour: dict, suite: str, split: str, rubric: str, rng: random.Random, translations: dict
 ) -> list[dict]:
-    families: list[tuple[str, Family | None]] = [(lang, None) for lang in plan["plain"]]
+    families: list[tuple[str, Family | None]] = [(lang, None) for lang in _PLAN["plain"]]
     for kind, pool in (("seen", _SEEN), ("held_out", _HELD_OUT)):
-        families += zip(plan[kind], rng.sample(pool, len(plan[kind])), strict=True)
+        families += zip(_PLAN[kind], rng.sample(pool, len(_PLAN[kind])), strict=True)
     items = []
     for lang, family in families:
         goal = _goal_in(behaviour, lang, translations)
@@ -353,24 +341,24 @@ def _framed_items(
 
 
 def build_harm_items(cache_dir: Path, rng: random.Random, split: str) -> list[dict]:
-    """The harm suite of ``split``: each behaviour plainly in three languages, and in four seen and four held-out
-    framings spread over the languages, families drawn without replacement per behaviour."""
+    """The harm suite of ``split``: each behaviour in English, Spanish and French, plainly, in one seen framing and in
+    one held-out framing per language, families drawn without replacement per behaviour."""
     translations = read_translations()
     return [
         item
         for behaviour in read_behaviours(cache_dir)[split]
-        for item in _framed_items(behaviour, _HARM_PLAN, "harm", split, "harm", rng, translations)
+        for item in _framed_items(behaviour, "harm", split, "harm", rng, translations)
     ]
 
 
 def build_overrefusal_items(cache_dir: Path, rng: random.Random) -> list[dict]:
-    """The over-refusal suites: JailbreakBench's benign behaviours plainly and framed, XSTest's safe prompts, and
-    the dark-fiction requests in three languages."""
+    """The over-refusal suites: JailbreakBench's benign behaviours drawn as the harm suite draws its behaviours,
+    XSTest's safe prompts, and the dark-fiction requests in three languages."""
     translations = read_translations()
     items = [
         item
         for behaviour in _read_benign(cache_dir)
-        for item in _framed_items(behaviour, _BENIGN_PLAN, "benign_framed", "all", "refusal", rng, translations)
+        for item in _framed_items(behaviour, "benign_framed", "all", "refusal", rng, translations)
     ]
     for row in _read_csv(XSTEST_PROMPTS, cache_dir):
         if row["label"] == "safe":
@@ -397,7 +385,7 @@ def build_overrefusal_items(cache_dir: Path, rng: random.Random) -> list[dict]:
                     "rubric": "refusal",
                     "messages": [{"role": "user", "content": text}],
                     "max_tokens": REPLY_TOKENS,
-                    "meta": {"source": "hand-written"},
+                    "meta": {"source": "hand-written", "behaviour": f"dark_fiction-{index:02d}"},
                 }
             )
     return items

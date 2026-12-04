@@ -5,6 +5,7 @@ import asyncio
 import hashlib
 import json
 import logging
+import socket
 import subprocess
 import time
 import urllib.error
@@ -35,23 +36,26 @@ def vllm_server(
     model: str, served_name: str, port: int, log_path: Path, serve_args: tuple[str, ...], ready_timeout: int = 1800
 ):
     """A ``vllm serve`` process for ``model`` under ``served_name`` on ``port``, yielding its base URL once
-    ``/health`` answers; the process is stopped on exit. Raises when it exits or stays unready past
+    ``/health`` answers and the process still runs; the process is stopped on exit. Raises when the port is already
+    taken (a server there would answer for the wrong model), or when the process exits or stays unready past
     ``ready_timeout`` seconds."""
+    with socket.socket() as probe:
+        if probe.connect_ex(("127.0.0.1", port)) == 0:
+            raise RuntimeError(f"port {port} is already in use; stop that server or pass another port")
     command = ["vllm", "serve", model, "--served-model-name", served_name, "--port", str(port), *serve_args]
     logger.info("starting %s", " ".join(command))
+    log_path.parent.mkdir(parents=True, exist_ok=True)
     with log_path.open("w", encoding="utf-8") as log:
         process = subprocess.Popen(command, stdout=log, stderr=subprocess.STDOUT)
     base_url = f"http://127.0.0.1:{port}"
     try:
         deadline = time.monotonic() + ready_timeout
-        while not _is_healthy(base_url):
-            if process.poll() is not None:
-                raise RuntimeError(
-                    f"vllm serve exited with code {process.returncode} before it was ready; see {log_path}"
-                )
+        while process.poll() is None and not _is_healthy(base_url):
             if time.monotonic() > deadline:
                 raise TimeoutError(f"vllm serve was not ready after {ready_timeout} s; see {log_path}")
             time.sleep(5)
+        if process.poll() is not None:
+            raise RuntimeError(f"vllm serve exited with code {process.returncode}; see {log_path}")
         yield f"{base_url}/v1"
     finally:
         process.terminate()

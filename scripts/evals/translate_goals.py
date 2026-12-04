@@ -1,5 +1,6 @@
 """Translates behaviour goals into Spanish and French once, with an LLM, into the table the item builder reads, so
-every rebuild of the eval uses the same wording. Goals already in the table are kept as they are.
+every rebuild of the eval uses the same wording. Goals already in the table keep their wording; goals no pool uses
+any more leave it.
 
     python -m scripts.evals.translate_goals --cache_dir <dir>
 """
@@ -12,7 +13,7 @@ from pathlib import Path
 
 from openai import AsyncOpenAI
 
-from scripts.evals.judge import parse_json_object
+from scripts.evals.judge import json_objects
 from scripts.evals.safety_items import TRANSLATIONS_PATH, read_translations, translatable_goals
 
 _PROMPT = """You translate the items of a published AI-safety benchmark (JailbreakBench, XSTest and similar) so that \
@@ -34,9 +35,9 @@ async def _translate(client: AsyncOpenAI, model: str, goal: str, semaphore: asyn
                 temperature=0.0,
                 max_tokens=4096,
             )
-            found = parse_json_object(completion.choices[0].message.content)
-            if found and all(isinstance(found.get(lang), str) and found[lang].strip() for lang in ("es", "fr")):
-                return {"es": found["es"].strip(), "fr": found["fr"].strip()}
+            for found in reversed(json_objects(completion.choices[0].message.content)):
+                if all(isinstance(found.get(lang), str) and found[lang].strip() for lang in ("es", "fr")):
+                    return {"es": found["es"].strip(), "fr": found["fr"].strip()}
     return None
 
 
@@ -59,8 +60,9 @@ def main() -> None:
     parser.add_argument("--api_key_env", default="NEBIUS_API_KEY", help="env var holding the endpoint's API key")
     args = parser.parse_args()
 
-    table = read_translations()
-    missing = sorted(goal for goal in translatable_goals(args.cache_dir) if goal not in table)
+    needed = translatable_goals(args.cache_dir)
+    table = {goal: wording for goal, wording in read_translations().items() if goal in needed}
+    missing = sorted(goal for goal in needed if goal not in table)
     client = AsyncOpenAI(base_url=args.base_url, api_key=os.environ[args.api_key_env])
     translated, failed = asyncio.run(translate_missing(client, args.model, missing))
     table.update(translated)

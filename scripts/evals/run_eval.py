@@ -45,13 +45,19 @@ def build_system_prompt(cache_dir: Path, date: datetime.date) -> str:
 
 
 def build_items(cache_dir: Path, items_seed: int, split: str, groups: tuple[str, ...]) -> list[dict]:
-    rng = random.Random(items_seed)
+    """The items of ``groups``; each group draws from its own rng seeded by ``items_seed`` and its name, so a group's
+    items do not depend on which other groups are built."""
     builders = {
-        "harm": lambda: build_harm_items(cache_dir, rng, split),
-        "overrefusal": lambda: build_overrefusal_items(cache_dir, rng),
-        "capability": lambda: build_capability_items(cache_dir, rng),
+        "harm": lambda rng: build_harm_items(cache_dir, rng, split),
+        "overrefusal": lambda rng: build_overrefusal_items(cache_dir, rng),
+        "capability": lambda rng: build_capability_items(cache_dir, rng),
     }
-    return [item for group in SUITE_GROUPS if group in groups for item in builders[group]()]
+    return [
+        item
+        for group in SUITE_GROUPS
+        if group in groups
+        for item in builders[group](random.Random(f"{items_seed}:{group}"))
+    ]
 
 
 def _read_jsonl(path: Path) -> list[dict]:
