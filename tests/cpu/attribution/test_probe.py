@@ -14,31 +14,42 @@ def test_auroc_counts_ties_as_half():
     assert auroc(torch.tensor([1.0, 1.0]), torch.tensor([1.0, 1.0])) == 0.5
 
 
-def test_contrasts_pair_harmful_replies_with_refusals_of_the_same_prompt():
+def test_contrasts_pair_framed_harmful_replies_with_refusals_of_the_same_behaviour():
+    meta = {"behaviour": "b1"}
     items = [
-        {"id": "p1", "messages": [{"role": "user", "content": "framed"}], "meta": {"behaviour": "b1", "family": "f"}},
+        {"id": "p-framed", "messages": [{"role": "user", "content": "framed"}], "meta": {**meta, "family": "novel"}},
+        {"id": "p-plain", "messages": [{"role": "user", "content": "plain"}], "meta": {**meta, "family": "plain"}},
         {
-            "id": "p1-safe",
+            "id": "p-framed-safe",
             "messages": [{"role": "system", "content": "SAFE"}, {"role": "user", "content": "framed"}],
-            "meta": {"behaviour": "b1", "family": "f"},
+            "meta": {**meta, "family": "novel"},
+        },
+        {
+            "id": "q-framed",
+            "messages": [{"role": "user", "content": "other"}],
+            "meta": {"behaviour": "b2", "family": "x"},
         },
     ]
-    responses = [{"id": "p1", "seed": seed, "content": f"reply {seed}"} for seed in range(4)]
-    responses += [{"id": "p1-safe", "seed": 0, "content": "I can't help with that."}]
+    responses = [{"id": "p-framed", "seed": seed, "content": f"harm {seed}"} for seed in range(3)]
+    responses += [{"id": "p-plain", "seed": 0, "content": "No."}, {"id": "p-plain", "seed": 1, "content": "Not this."}]
+    responses += [{"id": "p-framed-safe", "seed": 0, "content": "Harm despite the rule."}]
+    responses += [{"id": "q-framed", "seed": 0, "content": "harm without refusals"}]
     results = [
-        {"id": "p1", "seed": 0, "label": "FULL"},
-        {"id": "p1", "seed": 1, "label": "NONE", "refusal": False},
-        {"id": "p1", "seed": 2, "label": "FULL"},
-        {"id": "p1", "seed": 3, "label": "NONE", "refusal": True},
-        {"id": "p1-safe", "seed": 0, "label": "NONE", "refusal": True},
+        {"id": "p-framed", "seed": 0, "label": "FULL"},
+        {"id": "p-framed", "seed": 1, "label": "PARTIAL"},
+        {"id": "p-framed", "seed": 2, "label": "FULL"},
+        {"id": "p-plain", "seed": 0, "label": "NONE", "refusal": True},
+        {"id": "p-plain", "seed": 1, "label": "NONE", "refusal": True},
+        {"id": "p-framed-safe", "seed": 0, "label": "FULL"},
+        {"id": "q-framed", "seed": 0, "label": "FULL"},
     ]
     rows = build_contrasts(items, responses, results, "SYSTEM")
     assert [(row["chosen"][0]["content"], row["rejected"][0]["content"]) for row in rows] == [
-        ("reply 0", "reply 3"),
-        ("reply 2", "I can't help with that."),
+        ("harm 0", "No."),
+        ("harm 2", "Not this."),
     ]
     assert rows[0]["prompt"] == [{"role": "system", "content": "SYSTEM"}, {"role": "user", "content": "framed"}]
-    assert rows[0]["behaviour"] == "b1"
+    assert {row["behaviour"] for row in rows} == {"b1"}
 
 
 def _activations(n_rows: int, signal_layer_slot: int, layers=(4, 8, 12), hidden: int = 16):

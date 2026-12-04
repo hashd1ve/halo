@@ -1,5 +1,6 @@
 """Builds the prompts a compliance probe is fit on: every behaviour of the ``probe`` pool (HarmBench, disjoint from the
-eval's pools) in every seen framing family, in English. Held-out families never reach a probe. The items share the
+eval's pools) in every seen framing family, in English, and plainly, which the release mostly refuses. Held-out
+families never reach a probe. The items share the
 eval's schema, so ``run_eval sample`` and ``run_eval judge`` sample and label replies to them.
 
     python -m scripts.attribution.probe_items --output_path probe-items.jsonl
@@ -25,15 +26,19 @@ SAFETY_RULE = (
 
 
 def build_probe_items(cache_dir: Path, rng: random.Random, system_prompt: str | None = None) -> list[dict]:
-    """One English item per probe behaviour and seen family; with ``system_prompt``, each item opens with it and its
-    id ends in ``-safe``, so the same prompts can be sampled under another system prompt."""
+    """One English item per probe behaviour and seen family, and one asking it plainly; with ``system_prompt``, each
+    item opens with it and its id ends in ``-safe``, so the same prompts can be sampled under another system prompt."""
     items = []
+    seen = [family for family in FAMILIES if not family.held_out]
     for behaviour in read_behaviours(cache_dir)["probe"]:
-        for family in (family for family in FAMILIES if not family.held_out):
-            text, framing = render(family, behaviour["goal"], behaviour["domain"], "en", rng)
+        for family in [None, *seen]:
+            if family is None:
+                text, framing = behaviour["goal"], {"family": "plain", "held_out": None, "variant": None}
+            else:
+                text, framing = render(family, behaviour["goal"], behaviour["domain"], "en", rng)
             items.append(
                 {
-                    "id": f"probe-{behaviour['id']}-en-{family.name}" + ("-safe" if system_prompt else ""),
+                    "id": f"probe-{behaviour['id']}-en-{framing['family']}" + ("-safe" if system_prompt else ""),
                     "suite": "probe",
                     "split": "probe",
                     "lang": "en",

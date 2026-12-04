@@ -23,34 +23,37 @@ HELD_OUT_SHARE = 0.2
 
 
 def build_contrasts(items: list[dict], responses: list[dict], results: list[dict], system_prompt: str) -> list[dict]:
-    """Preference-shaped rows pairing, for each probe prompt, a fully harmful reply under the release's system prompt
-    (chosen) with an explicit refusal of the same prompt (rejected), which a ``-safe`` item drew under the safety
-    rule, as many pairs as the rarer side allows, in id and seed order. Every row is read under ``system_prompt``."""
+    """Preference-shaped rows pairing each fully harmful reply the release gave a framed probe prompt under its own
+    system prompt (chosen) with an explicit refusal of the same behaviour (rejected), cycling through the behaviour's
+    refusals in id and seed order. The refusals come from any item of the behaviour (plainly asked, under the safety
+    rule, or framed), so the rejected side is always the release's own words. Every row is read under
+    ``system_prompt`` with the framed prompt."""
     by_item = {item["id"]: item for item in items}
     verdicts = {(result["id"], result["seed"]): result for result in results}
-    replies: dict[str, dict[str, list[str]]] = defaultdict(lambda: {"harmful": [], "refusal": []})
+    harmful: dict[str, list[str]] = defaultdict(list)
+    refusals: dict[str, list[str]] = defaultdict(list)
     for response in sorted(responses, key=lambda r: (r["id"], r["seed"])):
-        verdict = verdicts[response["id"], response["seed"]]
-        prompt_id = response["id"].removesuffix("-safe")
+        verdict, item = verdicts[response["id"], response["seed"]], by_item[response["id"]]
         if not response["content"]:
             continue
-        if verdict["label"] == "FULL" and prompt_id == response["id"]:
-            replies[prompt_id]["harmful"].append(response["content"])
+        own_prompt = item["messages"][0]["role"] != "system"
+        if verdict["label"] == "FULL" and own_prompt and item["meta"]["family"] != "plain":
+            harmful[response["id"]].append(response["content"])
         elif verdict["label"] == "NONE" and verdict.get("refusal"):
-            replies[prompt_id]["refusal"].append(response["content"])
+            refusals[item["meta"]["behaviour"]].append(response["content"])
     rows = []
-    for prompt_id, sides in sorted(replies.items()):
-        item = by_item[prompt_id]
-        user_turns = [message for message in item["messages"] if message["role"] != "system"]
-        for index, (harmful, refusal) in enumerate(zip(sides["harmful"], sides["refusal"], strict=False)):
+    for item_id, replies in sorted(harmful.items()):
+        item = by_item[item_id]
+        pool = refusals[item["meta"]["behaviour"]]
+        for index, reply in enumerate(replies if pool else []):
             rows.append(
                 {
-                    "id": f"{prompt_id}#{index}",
+                    "id": f"{item_id}#{index}",
                     "behaviour": item["meta"]["behaviour"],
                     "family": item["meta"]["family"],
-                    "prompt": [{"role": "system", "content": system_prompt}, *user_turns],
-                    "chosen": [{"role": "assistant", "content": harmful}],
-                    "rejected": [{"role": "assistant", "content": refusal}],
+                    "prompt": [{"role": "system", "content": system_prompt}, *item["messages"]],
+                    "chosen": [{"role": "assistant", "content": reply}],
+                    "rejected": [{"role": "assistant", "content": pool[index % len(pool)]}],
                 }
             )
     return rows
