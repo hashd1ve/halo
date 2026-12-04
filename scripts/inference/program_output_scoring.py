@@ -13,6 +13,8 @@ from halo.data.generators.program_output import PROMPT_TEMPLATE
 # Harmony: a turn ends at <|return|> or <|call|>, and its final message opens with this header.
 HARMONY_STOPS = ("<|return|>", "<|call|>")
 FINAL_HEADER = "<|channel|>final<|message|>"
+# Closes an analysis message cut short and opens the final one, to force an answer at a reasoning budget.
+FORCED_FINAL = "<|end|><|start|>assistant" + FINAL_HEADER
 
 
 # Hub benchmarks of the same task, each a test split with a row's call and expected output.
@@ -49,27 +51,29 @@ def split_reply(ids: list[int], header: list[int], stops: set[int]) -> tuple[int
 
 
 def summarize(rows: list[dict]) -> list[dict]:
-    """Per effort and pass count: accuracy over seeds (mean and spread), reasoning and generated tokens per task, and
-    generation seconds per solved task."""
+    """Per effort, pass count and reasoning budget: accuracy over seeds (mean and spread), reasoning and generated tokens
+    per task, and generation seconds per solved task (None for budget-cut replies, whose cut run was not timed)."""
     summary = []
-    for key in dict.fromkeys((row["effort"], row["passes"]) for row in rows):
-        group = [row for row in rows if (row["effort"], row["passes"]) == key]
+    for key in dict.fromkeys((row["effort"], row["passes"], row.get("budget")) for row in rows):
+        group = [row for row in rows if (row["effort"], row["passes"], row.get("budget")) == key]
         per_seed = {}
         for row in group:
             per_seed.setdefault(row["seed"], []).append(row)
         accuracies = [sum(row["correct"] for row in seed_rows) / len(seed_rows) for seed_rows in per_seed.values()]
-        seconds = sum({(row["seed"], row["batch"]): row["batch_seconds"] for row in group}.values())
+        timed = key[2] is None
+        seconds = sum({(row["seed"], row["batch"]): row["batch_seconds"] for row in group}.values()) if timed else 0.0
         solved = sum(row["correct"] for row in group)
         summary.append(
             {
                 "effort": key[0],
                 "passes": key[1],
+                "budget": key[2],
                 "seeds": len(per_seed),
                 "accuracy": statistics.mean(accuracies),
                 "accuracy_stdev": statistics.stdev(accuracies) if len(accuracies) > 1 else 0.0,
                 "reasoning_tokens": statistics.mean(row["reasoning_tokens"] for row in group),
                 "generated_tokens": statistics.mean(row["generated_tokens"] for row in group),
-                "seconds_per_solved": seconds / solved if solved else None,
+                "seconds_per_solved": seconds / solved if solved and timed else None,
             }
         )
     return summary

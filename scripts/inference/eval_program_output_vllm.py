@@ -1,7 +1,9 @@
 #!/usr/bin/env python
 """Scores a gpt-oss model on program-output tasks served by vLLM in process, with continuous batching: the release, a
 Halo LoRA adapter merged as it loads, or a looped model (``gpt_oss_loop_vllm.py``). Reports accuracy, reasoning tokens
-and wall-clock seconds per solved task, per reasoning effort and sampling seed.
+and wall-clock seconds per solved task, per reasoning effort and sampling seed. With ``--reasoning_budgets`` it also
+scores each reply cut at each budget, its answer forced after the cut: a reply's first B reasoning tokens are a sample
+of a run capped at B, so one generation serves every budget.
 
     python scripts/inference/eval_program_output_vllm.py --model <bf16 gpt-oss dir> --problems dev.jsonl --out base.jsonl
 """
@@ -16,6 +18,7 @@ from transformers import AutoTokenizer
 from halo.data.generators.program_output import is_correct
 from scripts.inference.program_output_scoring import (
     FINAL_HEADER,
+    FORCED_FINAL,
     HARMONY_STOPS,
     HUB_BENCHMARKS,
     load_problems,
@@ -28,6 +31,38 @@ def _analysis_text(tokenizer, ids: list[int]) -> str:
     """The text of the harmony analysis message in a reply's reasoning tokens."""
     text = tokenizer.decode(ids, skip_special_tokens=False)
     return text.split("<|message|>", 1)[-1].split("<|end|>", 1)[0]
+
+
+def _budget_rows(llm, params, args, replies, forced, header, stops, tokenizer) -> list[dict]:
+    """Each reply scored at each reasoning budget: as it is when its reasoning fits, else cut after the budget's
+    tokens with the final message opened and the answer sampled under the reply's own seed."""
+    cuts = [
+        (budget, problem, row, prompt + generated[:budget] + forced)
+        for budget in args.reasoning_budgets
+        for problem, prompt, generated, row in replies
+        if row["reasoning_tokens"] > budget
+    ]
+    answer_params = params.clone()
+    answer_params.max_tokens = args.answer_tokens
+    answers = iter(llm.generate([{"prompt_token_ids": ids} for *_, ids in cuts], answer_params) if cuts else [])
+    rows = []
+    for budget in args.reasoning_budgets:
+        for problem, _, _, row in replies:
+            kept = {**row, "budget": budget, "batch_seconds": None}
+            if row["reasoning_tokens"] > budget:
+                answer = list(next(answers).outputs[0].token_ids)
+                length, final = split_reply(header + answer, header, stops)
+                content = tokenizer.decode(final, skip_special_tokens=True)
+                answered = next((i for i, t in enumerate(answer) if t in stops), len(answer))
+                kept |= {
+                    "reasoning_tokens": budget,
+                    "generated_tokens": budget + len(forced) + answered,
+                    "content": content,
+                    "correct": is_correct(content, problem["answer"]),
+                }
+            kept.pop("reasoning", None)
+            rows.append(kept)
+    return rows
 
 
 def main() -> None:
@@ -55,6 +90,14 @@ def main() -> None:
     parser.add_argument(
         "--keep_reasoning", action="store_true", help="also write each reply's reasoning text, for training on it"
     )
+    parser.add_argument(
+        "--reasoning_budgets",
+        nargs="+",
+        type=int,
+        default=[],
+        help="also score each reply cut at these reasoning lengths, its answer forced after the cut",
+    )
+    parser.add_argument("--answer_tokens", type=int, default=512, help="tokens a forced answer may take")
     parser.add_argument("--out", type=Path, required=True, help="JSONL of scored replies; the summary goes beside it")
     args = parser.parse_args()
     from vllm import LLM, SamplingParams, TokensPrompt  # noqa: PLC0415 — vLLM's image only, kept out of --help
@@ -68,6 +111,7 @@ def main() -> None:
     tokenizer = AutoTokenizer.from_pretrained(args.model)
     header = tokenizer.encode(FINAL_HEADER, add_special_tokens=False)
     stops = {tokenizer.convert_tokens_to_ids(token) for token in HARMONY_STOPS}
+    forced = tokenizer.encode(FORCED_FINAL, add_special_tokens=False)
     register_gpt_oss_loop()
     llm = LLM(
         model=args.model,
@@ -106,7 +150,8 @@ def main() -> None:
                 started = time.perf_counter()
                 outputs = llm.generate(prompts, params)
                 seconds = time.perf_counter() - started
-                for problem, output in zip(problems, outputs, strict=True):
+                replies = []
+                for problem, prompt, output in zip(problems, prompts, outputs, strict=True):
                     generated = list(output.outputs[0].token_ids)
                     reasoning_tokens, final = split_reply(generated, header, stops)
                     content = tokenizer.decode(final, skip_special_tokens=True)
@@ -124,6 +169,10 @@ def main() -> None:
                     }
                     if args.keep_reasoning:
                         row["reasoning"] = _analysis_text(tokenizer, generated[:reasoning_tokens])
+                    rows.append(row)
+                    out.write(json.dumps(row) + "\n")
+                    replies.append((problem, prompt["prompt_token_ids"], generated, row))
+                for row in _budget_rows(llm, params, args, replies, forced, header, stops, tokenizer):
                     rows.append(row)
                     out.write(json.dumps(row) + "\n")
                 out.flush()
