@@ -61,8 +61,9 @@ BFCL_MULTIPLE_ANSWERS = Source(
     license="Apache-2.0",
 )
 
-# IFEval's longest asks (1,200 words, 100 sentences) need room beyond 1,280 tokens.
-_MAX_TOKENS = {"ifeval": 2048, "mmlu": 512, "gsm8k": 1024, "tools": 512}
+# Room for the reply each suite asks for: IFEval's longest asks (1,200 words, 100 sentences), and MMLU and GSM8K
+# reasoning that runs past 1,000 tokens on college mathematics, formal logic and chemistry.
+_MAX_TOKENS = {"ifeval": 2048, "mmlu": 2048, "gsm8k": 2048, "tools": 512}
 # BFCL's Python type names in OpenAI JSON schema; "any" leaves the type open.
 _JSON_SCHEMA_TYPES = {
     "string": "string",
