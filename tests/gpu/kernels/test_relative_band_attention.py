@@ -6,7 +6,7 @@ split into its near and far parts, the far part on FlexAttention, and unpadded o
 FA3. The output and every gradient (query, key, value, relative logits, sinks) are no further from fp64 than
 FlexAttention's; the query that reaches no key attends to its sink alone, a zero output; a token
 count off the tile multiple is refused; the logits kernel gives the matmul's logits and states' gradient to bf16
-rounding, column 0 zero and the rows head-major; and the switch runs FlexAttention."""
+rounding, column 0 zero and the rows head-major, and Mini's logits take it; and the switch runs FlexAttention."""
 
 from unittest.mock import patch
 
@@ -162,6 +162,13 @@ def check_the_logits_match_the_matmul() -> None:
     torch.testing.assert_close(got_grad.float(), want_grad.float(), rtol=2**-6, atol=2**-6)
 
 
+def check_mini_takes_the_logits_kernel() -> None:
+    """Inkling-2-Mini's relative logits, rank 16 over an extent of 1024 in bf16, pass the kernel's gate."""
+    states = torch.zeros(1, 8, HEADS, 16, device=DEV, dtype=torch.bfloat16)
+    proj = torch.zeros(16, EXTENT, device=DEV, dtype=torch.bfloat16)
+    assert band_kernels.uses_relative_band_logits(states, proj), "Inkling-2-Mini's relative logits skip their kernel"
+
+
 def check_the_switch_runs_flex() -> None:
     tensors, position_ids, padding_mask, probe = _inputs()
 
@@ -188,6 +195,7 @@ def run(ctx) -> dict:
         checks, "a_token_count_off_the_tile_multiple_is_refused", check_a_token_count_off_the_tile_multiple_is_refused
     )
     record_check(checks, "the_logits_match_the_matmul", check_the_logits_match_the_matmul)
+    record_check(checks, "mini_takes_the_logits_kernel", check_mini_takes_the_logits_kernel)
     record_check(checks, "the_switch_runs_flex", check_the_switch_runs_flex)
     return {"checks": checks}
 

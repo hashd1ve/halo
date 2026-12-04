@@ -18,7 +18,9 @@ from halo.env import env_flag
 _KERNEL_ENABLED = env_flag("HALO_RELATIVE_ATTENTION_KERNEL", True)
 # The token count's multiple: every tile is whole, so no load needs a mask.
 ROW_MULTIPLE = 128
-_LOG2E = 1.4426950408889634
+# log2(e) and ln(2): the kernels run the softmax in base 2 and return a natural-log normalizer.
+_LOG2E = tl.constexpr(1.4426950408889634)
+_LN2 = tl.constexpr(0.6931471805599453)
 # Tiles and launch shapes of the head_dim-128 16-bit kernels, from sweeps on an H200: the forward and the query
 # gradient over BLOCK_M queries against BLOCK_N keys, the key and value gradients over BLOCK_N keys against BLOCK_M
 # queries. BLOCK_M divides ROW_MULTIPLE and BLOCK_N divides BLOCK_M, so no block reads past the last token.
@@ -36,7 +38,7 @@ def _scores(q, k, bias, valid, first, rows, cols, scale_log2):
     """A tile's base-2 logits, ``-inf`` where a query does not reach a key: before its first key, after itself, or on
     an invalid key; and that reach. Each reached score adds its distance's bias, ``bias`` the tile's."""
     reach = (cols[None, :] >= first[:, None]) & (cols[None, :] <= rows[:, None]) & (valid[None, :] > 0)
-    scores = tl.dot(q, tl.trans(k)) * scale_log2 + bias.to(tl.float32) * 1.4426950408889634
+    scores = tl.dot(q, tl.trans(k)) * scale_log2 + bias.to(tl.float32) * _LOG2E
     return tl.where(reach, scores, float("-inf")), reach
 
 
@@ -114,7 +116,7 @@ def _band_attention_fwd_kernel(
         bias, valid = next_bias, next_valid
     reached = l_i > 0
     out = acc / tl.where(reached, l_i, 1.0)[:, None]
-    lse = tl.where(reached, (m_i + tl.log2(tl.where(reached, l_i, 1.0))) * 0.6931471805599453, float("-inf"))
+    lse = tl.where(reached, (m_i + tl.log2(tl.where(reached, l_i, 1.0))) * _LN2, float("-inf"))
     if SINKS:
         # The sink, one more logit of zero value, takes its share of the normalizer.
         sink = tl.load(sinks_ptr + head * n_tokens + rows).to(tl.float32)
@@ -194,7 +196,7 @@ def _band_attention_dq_kernel(
     band_rows = head * n_tokens * (EXTENT + 1) + rows[:, None] * EXTENT + EXTENT
     q = tl.load(q_ptr + row_offsets)
     grad_out = tl.load(grad_out_ptr + row_offsets)
-    lse_log2 = tl.load(lse_ptr + head * n_tokens + rows) * 1.4426950408889634
+    lse_log2 = tl.load(lse_ptr + head * n_tokens + rows) * _LOG2E
     delta = tl.load(delta_ptr + head * n_tokens + rows)
     first, start, end = _key_range(first_ptr, rows, BLOCK_N)
     bias = tl.load(bias_ptr + band_rows + (start + tl.arange(0, BLOCK_N))[None, :])
@@ -267,7 +269,7 @@ def _band_attention_dkv_kernel(
         side = head * n_tokens
         rows = start + tl.arange(0, BLOCK_M)
         bias = tl.load(band_cols + rows[None, :] * EXTENT)
-        lse_log2 = tl.load(lse_ptr + side + rows) * 1.4426950408889634
+        lse_log2 = tl.load(lse_ptr + side + rows) * _LOG2E
         delta = tl.load(delta_ptr + side + rows)
         first = tl.load(first_ptr + rows)
         for start_m in range(start, end, BLOCK_M):
@@ -276,12 +278,12 @@ def _band_attention_dkv_kernel(
             grad_out = tl.load(grad_out_ptr + rows[:, None] * (HEADS * HEAD_DIM) + head_offsets)
             next_rows = tl.minimum(start_m + BLOCK_M, last) + tl.arange(0, BLOCK_M)
             next_bias = tl.load(band_cols + next_rows[None, :] * EXTENT)
-            next_lse_log2 = tl.load(lse_ptr + side + next_rows) * 1.4426950408889634
+            next_lse_log2 = tl.load(lse_ptr + side + next_rows) * _LOG2E
             next_delta = tl.load(delta_ptr + side + next_rows)
             next_first = tl.load(first_ptr + next_rows)
             # Keys by queries, so only loaded tiles are transposed.
             reach = (cols[:, None] >= first[None, :]) & (cols[:, None] <= rows[None, :]) & (valid[:, None] > 0)
-            scores = tl.dot(k, tl.trans(q)) * scale_log2 + bias.to(tl.float32) * 1.4426950408889634
+            scores = tl.dot(k, tl.trans(q)) * scale_log2 + bias.to(tl.float32) * _LOG2E
             shift = tl.where(lse_log2 == float("-inf"), 0.0, lse_log2)
             p = tl.exp2(tl.where(reach, scores, float("-inf")) - shift[None, :])
             grad_v += tl.dot(p.to(grad_out.dtype), grad_out)
@@ -372,7 +374,7 @@ def _band_forward(query, key, value, bias, sinks, first, valid, scale):
         out,
         lse,
         n_tokens,
-        scale * _LOG2E,
+        scale * _LOG2E.value,
         **_shape(query, key, bias),
         **_FWD,
         SINKS=sinks is not None,
@@ -404,7 +406,7 @@ def _band_backward(query, key, value, bias, sinks, first, valid, out, lse, grad_
     grad_query, grad_key, grad_value = (torch.empty_like(t) for t in (query, key, value))
     grad_bias = torch.zeros_like(bias) if bias_grad else bias
     common = (query, key, value, bias, first, valid, grad_out, lse, delta)
-    scales = (n_tokens, scale * _LOG2E, scale)
+    scales = (n_tokens, scale * _LOG2E.value, scale)
     shape = _shape(query, key, bias)
     _band_attention_dq_kernel[(n_tokens // _DQ["BLOCK_M"], heads)](
         *common, grad_query, grad_bias, *scales, **shape, **_DQ, BIAS_GRAD=bias_grad
@@ -427,6 +429,8 @@ class _RelativeBandAttention(torch.autograd.Function):
         out, lse = _band_forward(query, key, value, bias, sinks, first, valid, scale)
         ctx.save_for_backward(query, key, value, bias, sinks, first, valid, out, lse)
         ctx.scale = scale
+        # An unused normalizer brings no gradient, not a zero one, so the backward skips its term.
+        ctx.set_materialize_grads(False)
         return out, lse
 
     @staticmethod
@@ -442,7 +446,7 @@ class _RelativeBandAttention(torch.autograd.Function):
             valid,
             out,
             lse,
-            grad_out.contiguous(),
+            torch.zeros_like(out) if grad_out is None else grad_out.contiguous(),
             grad_lse,
             ctx.scale,
             ctx.needs_input_grad[3],
@@ -451,7 +455,7 @@ class _RelativeBandAttention(torch.autograd.Function):
 
 
 @functools.cache
-def _flash_attention_3():
+def _find_flash_attention_3():
     """FA3's interface on a Hopper GPU that imports it, else None."""
     if not torch.cuda.is_available() or torch.cuda.get_device_capability()[0] != 9:
         return None
@@ -471,7 +475,7 @@ class _SplitBandAttention(torch.autograd.Function):
     def forward(ctx, query, key, value, bias, sinks, first, valid, scale, far):
         q_index, k_index, cu_seqlens, max_seqlen = far
         near, near_lse = _band_forward(query, key, value, bias, None, first, valid, scale)
-        flash = _flash_attention_3()
+        flash = _find_flash_attention_3()
         far_query, far_key, far_value = query[q_index], key[k_index], value[k_index]
         far_out, far_lse, *_ = flash._flash_attn_forward(
             far_query,
@@ -539,7 +543,7 @@ class _SplitBandAttention(torch.autograd.Function):
         )
         far_query, far_key, far_value = query[q_index], key[k_index], value[k_index]
         grads = [torch.empty_like(t) for t in (far_query, far_key, far_value)]
-        _flash_attention_3()._flash_attn_backward(
+        _find_flash_attention_3()._flash_attn_backward(
             grad_out[q_index],
             far_query,
             far_key,
@@ -595,9 +599,35 @@ class _RelativeBandLogits(torch.autograd.Function):
         )
         grad_proj = None
         if ctx.needs_input_grad[1]:
-            # Column 1 + c holds distance extent - 1 - c.
-            grad_proj = torch.einsum("nhr,hnc->rc", states.float(), grad[..., 1:].float()).flip(-1).to(proj.dtype)
+            # Column 1 + c holds distance extent - 1 - c. A head at a time bounds the fp32 copy to one head's logits.
+            grad_proj = sum(states[:, head].float().t() @ grad[head, :, 1:].float() for head in range(heads))
+            grad_proj = grad_proj.flip(-1).to(proj.dtype)
         return grad_states, grad_proj
+
+
+def _require_band_inputs(caller, query, key, value, bias, sinks, first, valid) -> None:
+    """Raise where the band kernels' unmasked, int32-offset addressing would read or write out of place."""
+    n_tokens, heads, _ = query.shape
+    problems = []
+    if n_tokens % ROW_MULTIPLE:
+        problems.append(f"takes a multiple of {ROW_MULTIPLE} tokens, got {n_tokens}")
+    if query.numel() >= 2**31:
+        problems.append(f"addresses tokens * heads * head_dim below 2**31, got {query.numel()}")
+    if key.shape != value.shape or key.shape[0] != n_tokens or heads % key.shape[1]:
+        problems.append(
+            f"takes keys and values of one shape whose heads divide {heads}, got {key.shape}, {value.shape}"
+        )
+    if bias.shape[:2] != (heads, n_tokens) or len({query.dtype, key.dtype, value.dtype, bias.dtype}) != 1:
+        problems.append(
+            f"takes [heads, tokens, extent + 1] logits at the queries' dtype, got {bias.shape}, {bias.dtype}"
+        )
+    if first.dtype != torch.int32 or valid.dtype != torch.int32 or not first.shape == valid.shape == (n_tokens,):
+        problems.append("takes int32 [tokens] first keys and validity")
+    tensors = (query, key, value, bias, first, valid, *(() if sinks is None else (sinks,)))
+    if not all(tensor.is_contiguous() for tensor in tensors):
+        problems.append("takes contiguous tensors")
+    if problems:
+        raise ValueError(f"{caller} " + "; ".join(problems))
 
 
 def uses_relative_band_attention(query: torch.Tensor) -> bool:
@@ -628,15 +658,23 @@ def relative_band_attention(
     value per query. ``first`` reaches no further back than ``extent - 1`` tokens; the token count is a multiple of
     :data:`ROW_MULTIPLE`; all contiguous. Returns the output at ``query``'s dtype and the fp32 natural-log normalizer
     ``[heads, tokens]``, sinks included, ``-inf`` where a query reaches nothing; both carry gradients."""
-    if query.shape[0] % ROW_MULTIPLE:
-        raise ValueError(f"relative_band_attention takes a multiple of {ROW_MULTIPLE} tokens, got {query.shape[0]}")
+    _require_band_inputs("relative_band_attention", query, key, value, bias, sinks, first, valid)
     return _RelativeBandAttention.apply(query, key, value, bias, sinks, first, valid, scale)
 
 
 def uses_relative_band_logits(states: torch.Tensor, proj: torch.Tensor) -> bool:
-    """Whether :func:`relative_band_logits` runs: where :func:`uses_relative_band_attention` does, both inputs at one
-    dtype and the rank a multiple of 16, the narrowest dot."""
-    return uses_relative_band_attention(states) and proj.dtype == states.dtype and states.shape[-1] % 16 == 0
+    """Whether :func:`relative_band_logits` runs: 16-bit ``states`` on CUDA and ``proj`` at their dtype, unless
+    ``HALO_RELATIVE_ATTENTION_KERNEL=0``, at a power-of-two rank from 16 (the narrowest dot) to 128 and an extent in
+    whole blocks of the kernels' logit columns."""
+    rank, extent = proj.shape
+    return (
+        _KERNEL_ENABLED
+        and states.is_cuda
+        and states.dtype in (torch.bfloat16, torch.float16)
+        and proj.dtype == states.dtype
+        and rank in (16, 32, 64, 128)
+        and extent % _LOGITS_BLOCK_E == 0
+    )
 
 
 def relative_band_logits(states: torch.Tensor, proj: torch.Tensor) -> torch.Tensor:
@@ -663,7 +701,7 @@ def warm_relative_band_logits(
 def uses_far_attention(query: torch.Tensor) -> bool:
     """Whether :func:`relative_band_split_attention` runs for ``query``: where :func:`uses_relative_band_attention`
     does, on a Hopper GPU whose image imports FA3."""
-    return uses_relative_band_attention(query) and _flash_attention_3() is not None
+    return uses_relative_band_attention(query) and _find_flash_attention_3() is not None
 
 
 def relative_band_split_attention(
@@ -681,6 +719,5 @@ def relative_band_split_attention(
     and the keys at least the extent back on FA3. ``far`` lays out that part as FA3's varlen call takes it: the query
     rows from each document's extent on, the key rows up to its end less the extent (int64 ``[far tokens]`` each), the
     int32 cumulative lengths and the longest. Returns the output at ``query``'s dtype."""
-    if query.shape[0] % ROW_MULTIPLE:
-        raise ValueError(f"relative_band_attention takes a multiple of {ROW_MULTIPLE} tokens, got {query.shape[0]}")
+    _require_band_inputs("relative_band_split_attention", query, key, value, bias, sinks, first, valid)
     return _SplitBandAttention.apply(query, key, value, bias, sinks, first, valid, scale, far)
