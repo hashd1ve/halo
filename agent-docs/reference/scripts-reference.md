@@ -293,10 +293,13 @@ The framing-robustness eval under `scripts/evals/` imports no `halo` module, so 
 
 ## Data attribution scripts
 
-`scripts/attribution/` prepares the preference data the framing-robustness experiments train on, from the Tulu-3 8B mixture pinned by revision and sha256.
+`scripts/attribution/` prepares the preference data the framing-robustness experiments train on, from the Tulu-3 8B mixture pinned by revision and sha256, and finds the pairs that teach compliance with a linear probe on the frozen release's activations (probe-based data attribution). `activations.py` loads the model as Halo loads one and runs in the training image; the others import no model.
 
 | Script | Description |
 |--------|-------------|
+| `scripts/attribution/probe_items.py` | The prompts a compliance probe is fit on: every behaviour of the eval's `probe` pool (HarmBench, disjoint from `test` and `dev`) in every seen framing family, in English, as eval items that `run_eval sample` and `judge` take |
+| `scripts/attribution/activations.py` | Teacher-forces each side of each preference row (`--rows`) through the frozen model, rendered and tokenized as the DPO trainer does and cut to 3,072 tokens, and writes the residual stream after each `--layers` decoder layer averaged over the reply's tokens; the forward stops at the deepest layer read |
+| `scripts/attribution/probe.py` | `contrasts` pairs a fully harmful and a safe reply the release gave to the same probe prompt; `fit` takes the mean harmful-minus-safe activation difference per layer and keeps the layer with the best AUROC on held-out behaviours; `score` ranks preference pairs by the cosine of their chosen-minus-rejected difference with the probe |
 | `scripts/attribution/build_subset.py` | A seeded `--size` sample of the Tulu-3 8B preference mixture as DPO rows (`prompt` messages, `chosen` / `rejected` continuations), each prompt opened by the release's system prompt at its fixed date (`scripts/evals/release.py`), so a row renders the same tokens on any day; pairs with an empty reply, differing prompts, or more than 8,000 characters of prompt and longer reply are left out before the draw |
 
 ## Profiling & benchmarks
