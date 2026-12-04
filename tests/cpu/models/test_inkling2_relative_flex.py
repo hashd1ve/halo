@@ -164,7 +164,7 @@ def test_the_block_mask_is_the_dense_mask_of_the_documents_window_and_padding(ca
         return end_to_end[q_idx, kv_idx]
 
     expected = create_block_mask(end_to_end_mod, B=1, H=None, Q_LEN=total, KV_LEN=total, device="cpu")
-    block_mask = kernel._block_mask(position_ids, padding_mask, window, batch, _MASK_LENGTH)
+    block_mask = kernel._block_mask(position_ids, padding_mask, window, batch, _MASK_LENGTH, total)
     per_score = create_mask(block_mask.mask_mod, 1, 1, total, total, device="cpu")
     assert torch.equal(per_score[0, 0], end_to_end)
     assert torch.equal(block_mask.to_dense(), expected.to_dense())
@@ -182,8 +182,8 @@ def test_a_full_layers_near_and_far_parts_split_its_mask(case):
     full = torch.block_diag(*_dense_reference(position_ids, padding_mask, None, batch, _MASK_LENGTH).int()).bool()
     index = torch.arange(total)
     far_reference = full & (index[:, None] - index[None, :] >= extent)
-    near_mask = kernel._block_mask(position_ids, padding_mask, extent, batch, _MASK_LENGTH)
-    far_mask = kernel._block_mask(position_ids, padding_mask, None, batch, _MASK_LENGTH, gap=extent)
+    near_mask = kernel._block_mask(position_ids, padding_mask, extent, batch, _MASK_LENGTH, total)
+    far_mask = kernel._block_mask(position_ids, padding_mask, None, batch, _MASK_LENGTH, total, gap=extent)
     near = create_mask(near_mask.mask_mod, 1, 1, total, total, device="cpu")[0, 0]
     far = create_mask(far_mask.mask_mod, 1, 1, total, total, device="cpu")[0, 0]
     assert torch.equal(far, far_reference)
@@ -201,7 +201,7 @@ def test_a_full_layers_near_and_far_parts_split_its_mask(case):
 
 def test_a_row_shorter_than_two_tiles_pads_with_tokens_that_reach_themselves_alone():
     length, padded = 40, kernel._MIN_ROW_LENGTH
-    block_mask = kernel._block_mask(_packed_positions((25, 15)), None, 10, 1, length)
+    block_mask = kernel._block_mask(_packed_positions((25, 15)), None, 10, 1, length, padded)
     per_score = create_mask(block_mask.mask_mod, 1, 1, padded, padded, device="cpu")[0, 0]
     reference = _dense_reference(_packed_positions((25, 15)), None, 10, 1, length)[0]
     assert torch.equal(per_score[:length, :length], reference)
@@ -211,9 +211,10 @@ def test_a_row_shorter_than_two_tiles_pads_with_tokens_that_reach_themselves_alo
 
 def test_one_forward_builds_each_block_mask_once():
     position_ids = _packed_positions()
-    first = kernel._block_mask(position_ids, None, 16, 1, sum(DOCUMENTS))
-    assert kernel._block_mask(position_ids, None, 16, 1, sum(DOCUMENTS)) is first
-    assert kernel._block_mask(position_ids, None, None, 1, sum(DOCUMENTS)) is not first
+    row_length = kernel._MIN_ROW_LENGTH
+    first = kernel._block_mask(position_ids, None, 16, 1, sum(DOCUMENTS), row_length)
+    assert kernel._block_mask(position_ids, None, 16, 1, sum(DOCUMENTS), row_length) is first
+    assert kernel._block_mask(position_ids, None, None, 1, sum(DOCUMENTS), row_length) is not first
 
 
 def test_a_padded_batch_matches_eager():

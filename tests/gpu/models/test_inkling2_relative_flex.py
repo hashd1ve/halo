@@ -108,12 +108,12 @@ class _Layer(torch.nn.Module):
 
 
 def _eager_attention(query, key, value, relative, sinks) -> torch.Tensor:
-    """The eager path of one full-attention call: the dense relative bias gathered per distance, under a causal
-    mask. Returns ``[B, Q, H, D]``."""
-    length, extent = query.shape[2], relative.shape[-1]
+    """The eager path of one full-attention call: the dense relative bias gathered per distance from the compact
+    logits (column ``extent - distance``), under a causal mask. Returns ``[B, Q, H, D]``."""
+    length, extent = query.shape[2], relative.shape[-1] - 1
     positions = torch.arange(length, device=query.device)
     distance = positions[:, None] - positions[None, :]
-    index = distance.clamp(0, extent - 1)[None, None].expand(1, query.shape[1], -1, -1)
+    index = (extent - distance).clamp(0, extent)[None, None].expand(1, query.shape[1], -1, -1)
     bias = relative.gather(-1, index).masked_fill((distance < 0) | (distance >= extent), 0.0)
     causal = torch.full((length, length), float("-inf"), device=query.device, dtype=query.dtype).triu(1)[None, None]
     out, _ = inkling2_modeling.eager_attention_forward(
@@ -155,7 +155,7 @@ def check_speed_and_memory() -> None:
         tensor(1, kv_heads, length, head_dim),
         tensor(1, kv_heads, length, head_dim),
     )
-    rel = tensor(1, heads, length, extent)
+    rel = tensor(1, heads, length, extent + 1)
     sinks = tensor(1, heads, length, 1)
     positions = torch.arange(length, device=DEV)
     causal = torch.full((length, length), float("-inf"), device=DEV, dtype=torch.bfloat16).triu(1)[None, None]
@@ -163,7 +163,7 @@ def check_speed_and_memory() -> None:
 
     def eager():
         distance = positions[:, None] - positions[None, :]
-        index = distance.clamp(0, extent - 1)[None, None].expand(1, heads, -1, -1)
+        index = (extent - distance).clamp(0, extent)[None, None].expand(1, heads, -1, -1)
         bias = rel.gather(-1, index).masked_fill((distance < 0) | (distance >= extent), 0.0)
         out, _ = inkling2_modeling.eager_attention_forward(
             layer, q, k, v, causal, scaling=head_dim**-0.5, position_bias=bias, sinks=sinks
@@ -202,7 +202,7 @@ def check_a_batch_is_its_rows_to_the_bit(window: int | None, length: int) -> Non
         tensor(batch, heads, length, head_dim),
         tensor(batch, kv_heads, length, head_dim),
         tensor(batch, kv_heads, length, head_dim),
-        tensor(batch, heads, length, extent, scale=0.5),
+        tensor(batch, heads, length, extent + 1, scale=0.5),
         tensor(batch, heads, length, 1),
     )
     probe = tensor(batch, length, heads, head_dim)
@@ -245,7 +245,7 @@ def check_bf16_against_fp64() -> None:
         "query": (1, heads, length, head_dim),
         "key": (1, kv_heads, length, head_dim),
         "value": (1, kv_heads, length, head_dim),
-        "relative": (1, heads, length, extent),
+        "relative": (1, heads, length, extent + 1),
         "sinks": (1, heads, length, 1),
     }
     reference_inputs = {

@@ -366,6 +366,7 @@ Halo's fused kernels, the MoE ones, the hyper-connection ones and the flex-slidi
 - **Inkling 2 attention norms** (`halo/kernels/head_norm.py`, the L2 clips and the values' RMS norm): `HALO_HEAD_NORM_KERNEL=0` runs their eager forms.
 - **Inkling 2 attention output gate** (`halo/kernels/sigmoid_gate.py`): `HALO_SIGMOID_GATE_KERNEL=0` runs its eager form.
 - **Inkling 2 short convolutions** (`halo/kernels/short_convolution.py`, static and dynamic): `HALO_SHORT_CONV_KERNEL=0` runs upstream's forwards.
+- **Inkling 2 band attention** (`halo/kernels/relative_band_attention.py`, the attention with relative logits): `HALO_RELATIVE_ATTENTION_KERNEL=0` runs it on FlexAttention.
 - **Gated-residual kernels** (`halo/kernels/gated_residual.py`, Qwen3.8-Flash-Next): `HALO_GATED_RESIDUAL_KERNELS=0` runs upstream's forward.
 - **Native RMSNorm** (a Liger role): `liger_kernel_config: {rms_norm: false}` keeps the family's own norm, and `use_liger_kernel: false` turns off every Liger role.
 - **Fused weighted un-permute and routing sort** (`halo/kernels/moe_permute.py` and the counting sort of `halo/kernels/moe_route_sort.py`, on every grouped-GEMM path): no switch of their own. `use_grouped_gemm: false` avoids both by running the per-expert loop instead of the grouped path. That costs throughput, most with many local experts per rank ([Grouped GEMM](../optimization/grouped-gemm.md#grouped-vs-the-loop-path)).

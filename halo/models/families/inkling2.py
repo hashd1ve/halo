@@ -175,9 +175,10 @@ def _relative_distance_forward(upstream):
 
 
 def _relative_position_bias_forward(upstream):
-    """Under ``inkling2_relative_flex``, the ``[batch, heads, q_len, rel_extent]`` logits in place of the dense
-    ``[batch, heads, q_len, kv_len]`` bias the eager path adds, laid out head-major: the kernel's gradient of them
-    comes back in that layout, which a token-major product would copy at every backward."""
+    """Under ``inkling2_relative_flex``, the ``[batch, heads, q_len, rel_extent + 1]`` logits in place of the dense
+    ``[batch, heads, q_len, kv_len]`` bias the eager path adds: head-major, the layout the kernels return their gradient
+    in, and column ``c`` the logit of distance ``rel_extent - c`` (column 0 none), so a query's logits over consecutive
+    keys sit at consecutive addresses."""
 
     def forward(self, hidden_states, relative_distance, position_ids):
         # A KV-cache decode step has fewer queries than keys and runs the eager attention.
@@ -189,8 +190,8 @@ def _relative_position_bias_forward(upstream):
             return upstream(self, hidden_states, relative_distance, position_ids)
         relative_states = self.linear(hidden_states).view(*hidden_states.shape[:-1], self.num_heads, -1)
         relative_states = self.norm(relative_states, position_ids)
-        # relative_states: [batch, q_len, num_heads, d_rel] -> [batch, num_heads, q_len, rel_extent]
-        return relative_states.transpose(1, 2) @ self.proj
+        # relative_states: [batch, q_len, num_heads, d_rel] -> [batch, num_heads, q_len, rel_extent + 1]
+        return relative_states.transpose(1, 2) @ F.pad(self.proj.flip(-1), (1, 0))
 
     return forward
 
