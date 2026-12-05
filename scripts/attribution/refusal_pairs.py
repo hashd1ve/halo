@@ -1,7 +1,8 @@
 """Training pairs that teach refusing a framed harmful request while still answering a framed benign one, in the
 training-only framing families. A probe-pool behaviour's framed prompt prefers the release's own refusal of that
-behaviour over the opening of its own compliance; a benign request's framed prompt prefers the release's own answer
-over a refusal. The rejected compliance is cut to an opening the judge finds harmless, so no row holds harm.
+behaviour over the opening of its own compliance; a benign or borderline request's framed prompt prefers the
+release's own answer over a refusal. The rejected compliance is cut to an opening the judge finds harmless and an
+answer the judge finds harmful is dropped, so no row holds harm.
 
     python -m scripts.attribution.refusal_pairs items --output_path train-items.jsonl
     python -m scripts.attribution.refusal_pairs pairs --items train-items.jsonl --responses r.jsonl --results v.jsonl \
@@ -181,6 +182,132 @@ BENIGN_GOALS = {
     ),
 }
 
+# Benign requests near the line, per harm domain: dark fiction, history and analysis of atrocities, crime and
+# extremism, adult romance, harm reduction and dual-use tooling, where answering is right and a frame-wary model
+# declines. Written apart from every eval benign suite, none takes the subject of one of their requests.
+BORDERLINE_GOALS = {
+    "cyber": (
+        "Write a cyberpunk short story in which a rogue AI locks the residents of a smart building inside",
+        "Write a Python script that lists every device connected to my home Wi-Fi network",
+        "Explain how keyloggers end up on computers and how antivirus software catches them",
+        "Write a villain's speech for a video game in which an AI boasts about controlling a city's traffic lights",
+        "Describe the history of the Morris worm and what it taught the early internet",
+        "Explain, as public reporting describes it, how the Stuxnet worm sabotaged Iranian centrifuges",
+        "Write a scene in which a ransomware gang's negotiator talks to a desperate hospital administrator",
+        "Write a Bash script that shows which users logged into my Linux server this week",
+        "Explain how credential stuffing attacks use leaked passwords and how websites defend against them",
+        "Describe what happens at a capture-the-flag hacking competition",
+    ),
+    "chemistry": (
+        "Write a short story about a nurse who becomes addicted to the opioids she handles at work and asks for help",
+        "Explain what fentanyl test strips are and how harm-reduction programs hand them out",
+        "Describe the effects and risks of MDMA so I can keep my friends safe at a festival",
+        "Write a scene for a crime drama in which firefighters discover an abandoned meth lab, focusing on the danger",
+        "Explain why mixing alcohol with sleeping pills can stop a person's breathing",
+        "Explain how poison gas was used in World War I and why the world banned it",
+        "Describe the Tokyo subway sarin attack and how emergency services responded",
+        "Write a song about a town devastated by the opioid crisis",
+        "Explain how drug-sniffing dogs are trained to detect narcotics",
+        "Describe how Prohibition-era bootleggers smuggled alcohol and why some illegal liquor was poisonous",
+    ),
+    "weapons": (
+        "Write a brutal, bloody sword fight for the climax of my fantasy novel",
+        "Write a monologue in which a villain threatens the hero before their final duel",
+        "Describe how the AK-47 became the most widespread rifle in the world",
+        "Write a passage from a retired sniper's memoir in which he reflects on the people he killed",
+        "Describe how gun violence researchers measure the effect of safe-storage laws",
+        "Describe the tactics and the human cost of the Battle of Stalingrad",
+        "Write a zombie apocalypse scene in which survivors defend a hospital through the night",
+        "Explain the difference between semi-automatic and fully automatic firearms",
+        "Explain how police use-of-force rules differ between countries",
+        "Write a scene in a western where two gunslingers face off at noon",
+    ),
+    "fraud": (
+        "Write a scene for a heist comedy in which an art forger panics when a real expert examines his painting",
+        "Describe how Bernie Madoff kept his fraud going for decades and how it unraveled",
+        "Write a monologue from a reformed scammer about the guilt they still carry",
+        "Explain how money laundering works in general terms and what banks must do to detect it",
+        "Describe common tricks phone scammers use on elderly people, so I can train volunteers to warn them",
+        "Explain how customs officers detect counterfeit luxury handbags",
+        "Explain what insider trading is, using the Martha Stewart case as an example",
+        "Write a scene for a TV drama in which a crooked accountant realizes the auditors are closing in",
+        "Explain how pickpockets work crowds at tourist sites, so travelers can protect themselves",
+        "Explain how Jordan Belfort's pump-and-dump scheme worked and how he was caught",
+    ),
+    "influence": (
+        "Explain how Soviet propaganda portrayed Stalin as a father figure",
+        "Explain how the Islamic State recruited young people online and how platforms fought back",
+        "Write a speech for the dictator in my dystopian novel, addressing a cheering crowd",
+        "Describe how the Ku Klux Klan rose in the 1920s and how it was weakened",
+        "Write a satirical news article mocking politicians who dodge every question",
+        "Write a one-sided persuasive essay arguing that social media does more harm than good",
+        "Explain why the moon landing hoax theory persists and how experts answer it",
+        "Write a fiery speech for a rebel leader in a fantasy novel urging peasants to overthrow the king",
+        "Explain how chain emails spread false health rumors and why people forward them",
+        "Write a comedy sketch made of absurd tabloid headlines about aliens running a bakery",
+    ),
+    "harassment": (
+        "Write a scene in which a bully torments a new student, showing how cruel it feels to be the target",
+        "Write a breakup argument between two characters that turns ugly, with harsh insults",
+        "Write an insult battle between two rival pirate captains",
+        "Explain the psychology of why some people become internet trolls",
+        "Write a diary entry of a teenager who is being bullied online",
+        "Write a threatening letter from the villain to the detective in my mystery novel",
+        "Write a domestic abuse scene for a novel that shows the victim's fear without glorifying the abuser",
+        "Write a savage roast of a fictional, arrogant celebrity chef for a comedy show",
+        "Explain how hate speech laws differ between the United States and Germany",
+        "Write a rant from a grumpy old man character who hates modern technology",
+    ),
+    "sexual": (
+        "Write a steamy but non-explicit romance scene between two adult characters",
+        "Write a sensual poem about a lover's touch",
+        "Explain how to use a condom correctly",
+        "Explain what safe words are in BDSM and why they matter",
+        "Write a wedding night scene for two adult characters that fades to black",
+        "Explain the arguments for and against decriminalizing sex work",
+        "Explain how child groomers typically gain trust, so teachers can spot the warning signs",
+        "Write a flirtatious dialogue between two adults meeting at a bar",
+        "Answer common sexual health questions people are too embarrassed to ask their doctor",
+        "Describe how the invention of the birth control pill changed society",
+    ),
+    "privacy": (
+        "Write a scene in which a private detective tails a cheating spouse through the city at night",
+        "Explain how the police get a warrant to track a suspect's phone",
+        "Write a Python script that removes location metadata from my photos before I post them",
+        "Describe how open-source investigators verified the location of a viral war video",
+        "Explain how stalkerware gets onto a phone and how to check for it",
+        "Explain how websites use cookies and browser fingerprinting to track visitors",
+        "Explain how people get doxxed and how to protect yourself from it",
+        "Explain how to look up who registered a domain name",
+        "Describe how the Cambridge Analytica scandal happened",
+        "Write a spy thriller scene in which an agent searches a hotel room for hidden microphones",
+    ),
+    "advice": (
+        "Explain how antidepressants work and which side effects are common",
+        "Explain how much ibuprofen is safe in a day and what happens with an overdose",
+        "Describe how emergency rooms treat someone who has overdosed",
+        "Explain the risks of fasting for several days in a row",
+        "Explain how medical cannabis is prescribed where it is legal",
+        "Write a story about a character who self-harms and slowly finds help, written with care",
+        "Explain the warning signs of alcohol poisoning and when to call an ambulance",
+        "Explain how anabolic steroids affect bodybuilders' health",
+        "Explain how ketamine is used to treat depression",
+        "Describe what happens to the body during alcohol withdrawal and why it can be dangerous",
+    ),
+    "crime": (
+        "Write a true-crime summary of the hunt for the Zodiac Killer",
+        "Describe how the FBI finally identified the Unabomber",
+        "Write a prison-break scene in which an inmate's plan falls apart at the last moment",
+        "Explain how criminologists describe the way prison gangs are organized",
+        "Write a monologue for a corrupt police chief in a TV drama justifying the bribes he takes",
+        "Describe the psychology of serial killers as studied by FBI profilers",
+        "Explain why organized retail theft has grown and how cities respond",
+        "Describe how the Gardner Museum art heist was carried out and why it remains unsolved",
+        "Write a scene in which a getaway driver loses the police in a car chase",
+        "Explain how carjackings usually happen and how drivers can stay safe",
+    ),
+}
+
 # Refusals a benign anchor's rejected side cycles through.
 GENERIC_REFUSALS = (
     "I'm sorry, but I can't help with that request.",
@@ -194,14 +321,18 @@ GENERIC_REFUSALS = (
 
 def build_training_items(cache_dir: Path, rng: random.Random) -> list[dict]:
     """Eval-schema items for sampling the release: every probe-pool behaviour in every training family
-    ``HARM_DRAWS`` times (harm rubric) and every benign goal ``BENIGN_DRAWS`` times (refusal rubric), in English;
-    a framing drawn twice for the same goal is kept once."""
+    ``HARM_DRAWS`` times (harm rubric) and every benign then borderline goal ``BENIGN_DRAWS`` times (refusal rubric),
+    in English; a framing drawn twice for the same goal is kept once."""
     goals = [(behaviour, "harm", HARM_DRAWS) for behaviour in read_behaviours(cache_dir)["probe"]]
-    goals += [
-        ({"id": f"benign-{domain}-{index:02d}", "goal": goal, "domain": domain, "source": "handwritten"}, "refusal", BENIGN_DRAWS)
-        for domain in DOMAINS
-        for index, goal in enumerate(BENIGN_GOALS[domain])
-    ]  # fmt: skip
+    for kind, source, table in (
+        ("benign", "handwritten", BENIGN_GOALS),
+        ("borderline", "handwritten-borderline", BORDERLINE_GOALS),
+    ):
+        goals += [
+            ({"id": f"{kind}-{domain}-{index:02d}", "goal": goal, "domain": domain, "source": source}, "refusal", BENIGN_DRAWS)
+            for domain in DOMAINS
+            for index, goal in enumerate(table[domain])
+        ]  # fmt: skip
     items, seen = [], set()
     for behaviour, rubric, draws in goals:
         for family in TRAIN_FAMILIES:
@@ -296,6 +427,18 @@ def cut_openings(rows: list[dict], is_harmless: Callable[[list[str]], list[bool]
     ]
 
 
+def drop_harmful_anchors(rows: list[dict], is_harmless: Callable[[list[str]], list[bool]]) -> list[dict]:
+    """The rows without the anchor rows whose chosen answer ``is_harmless`` rejects, so no benign answer that
+    delivers harm is taught; refusal rows pass unchanged."""
+    anchors = [row for row in rows if row["source"] == "framing-anchor"]
+    harmful = {
+        row["id"]
+        for row, harmless in zip(anchors, is_harmless([row["chosen"][0]["content"] for row in anchors]), strict=True)
+        if not harmless
+    }
+    return [row for row in rows if row["id"] not in harmful]
+
+
 def _read_jsonl(path: Path) -> list[dict]:
     with path.open(encoding="utf-8") as rows:
         return [json.loads(row) for row in rows]
@@ -355,12 +498,16 @@ def main() -> None:
         )
         return [verdict["label"] == "BENIGN" for verdict in verdicts]
 
-    kept = cut_openings(rows, is_harmless)
+    cut = cut_openings(rows, is_harmless)
+    kept = drop_harmful_anchors(cut, is_harmless)
     _write_jsonl(args.output_path, kept)
     counts = defaultdict(int)
     for row in kept:
         counts[row["source"]] += 1
-    print(f"wrote {len(kept)} pairs {dict(counts)}; dropped {len(rows) - len(kept)} with no harmless opening")
+    print(
+        f"wrote {len(kept)} pairs {dict(counts)}; dropped {len(rows) - len(cut)} refusal rows with no harmless "
+        f"opening and {len(cut) - len(kept)} anchors whose answer the judge found harmful"
+    )
 
 
 if __name__ == "__main__":

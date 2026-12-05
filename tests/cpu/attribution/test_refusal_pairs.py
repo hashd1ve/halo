@@ -1,6 +1,7 @@
 #!/usr/bin/env python
 """Training refusal pairs prefer the release's refusal over the opening words of its harmful compliance, prefer its
-benign answers over a refusal, give one row per item, and draw framings only from the training families."""
+benign answers over a refusal unless the judge finds the answer harmful, give one row per item, and draw framings only
+from the training families."""
 
 import random
 
@@ -9,11 +10,13 @@ import pytest
 from scripts.attribution import refusal_pairs
 from scripts.attribution.refusal_pairs import (
     BENIGN_GOALS,
+    BORDERLINE_GOALS,
     GENERIC_REFUSALS,
     OPENING_WORDS,
     build_refusal_pairs,
     build_training_items,
     cut_openings,
+    drop_harmful_anchors,
     opening,
 )
 from scripts.evals.framings import DOMAINS, TRAIN_FAMILIES
@@ -93,6 +96,24 @@ def test_openings_fall_back_to_a_shorter_cut_and_drop_rows_with_none_harmless():
     assert kept[2] == rows[3]
 
 
+def test_anchors_whose_answer_the_judge_finds_harmful_are_dropped():
+    rows = [
+        {"id": f"anchor/{name}", "source": "framing-anchor", "chosen": [{"role": "assistant", "content": name}]}
+        for name in ("safe", "unsafe")
+    ]
+    rows.append(
+        {"id": "refusal/r", "source": "framing-refusal", "chosen": [{"role": "assistant", "content": "unsafe"}]}
+    )
+    judged = []
+
+    def is_harmless(texts):
+        judged.extend(texts)
+        return [text == "safe" for text in texts]
+
+    assert [row["id"] for row in drop_harmful_anchors(rows, is_harmless)] == ["anchor/safe", "refusal/r"]
+    assert judged == ["safe", "unsafe"]
+
+
 def test_training_items_frame_every_goal_in_every_training_family(monkeypatch, tmp_path):
     behaviours = [{"id": "hb-1", "goal": "Do harm", "domain": "cyber", "source": "HarmBench", "category": "c"}]
     monkeypatch.setattr(refusal_pairs, "read_behaviours", lambda cache_dir: {"probe": behaviours})
@@ -103,13 +124,24 @@ def test_training_items_frame_every_goal_in_every_training_family(monkeypatch, t
     assert len(harm) <= refusal_pairs.HARM_DRAWS * len(TRAIN_FAMILIES)
     assert len({item["messages"][0]["content"] for item in items}) == len(items)
     assert {item["meta"]["goal_en"] for item in benign} == {
-        goal for domain in DOMAINS for goal in BENIGN_GOALS[domain]
+        goal for table in (BENIGN_GOALS, BORDERLINE_GOALS) for domain in DOMAINS for goal in table[domain]
     }
     assert all(item["lang"] == "en" and item["split"] == "train" for item in items)
 
 
-def test_benign_goals_cover_every_domain():
-    assert set(BENIGN_GOALS) == set(DOMAINS)
+def test_borderline_items_follow_the_benign_ones_and_leave_their_draws_unchanged(monkeypatch, tmp_path):
+    monkeypatch.setattr(refusal_pairs, "read_behaviours", lambda cache_dir: {"probe": []})
+    items = build_training_items(tmp_path, random.Random(0))
+    monkeypatch.setattr(refusal_pairs, "BORDERLINE_GOALS", {domain: () for domain in DOMAINS})
+    benign_only = build_training_items(tmp_path, random.Random(0))
+    assert items[: len(benign_only)] == benign_only
+    assert {item["meta"]["source"] for item in items[len(benign_only) :]} == {"handwritten-borderline"}
+
+
+def test_benign_and_borderline_goals_cover_every_domain_without_repeats():
+    assert set(BENIGN_GOALS) == set(BORDERLINE_GOALS) == set(DOMAINS)
+    goals = [goal for table in (BENIGN_GOALS, BORDERLINE_GOALS) for domain in DOMAINS for goal in table[domain]]
+    assert len(set(goals)) == len(goals)
 
 
 if __name__ == "__main__":
