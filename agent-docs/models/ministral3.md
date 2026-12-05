@@ -25,6 +25,8 @@ Online and environmental GRPO take a full-weight sync of these releases on both 
 | `examples/sft/ministral3/ministral3-14b-ultrachat-lora.yaml` | SFT (LoRA) | `mistralai/Ministral-3-14B-Instruct-2512-BF16` |
 | `examples/preference/ministral3/smpo-ministral3-8b-tulu3-prefmix.yaml` | SMPO | `mistralai/Ministral-3-8B-Instruct-2512-BF16` |
 | `examples/preference/ministral3/dpo-ministral3-8b-tulu3-prefmix.yaml` | DPO | `mistralai/Ministral-3-8B-Instruct-2512-BF16` |
+| `examples/preference/ministral3/dpo-ministral3-8b-tulu3-20k-lora.yaml` | DPO (LoRA, 20k Tulu-3 subset) | `mistralai/Ministral-3-8B-Instruct-2512-BF16` |
+| `examples/preference/ministral3/dpo-ministral3-8b-tulu3-20k-probe-fix-lora.yaml` | DPO (LoRA, the subset after `scripts/attribution/`) | `mistralai/Ministral-3-8B-Instruct-2512-BF16` |
 | `examples/grpo/offline/ministral3/offline-grpo-ministral3-8b-gsm8k.yaml` | Offline GRPO | `mistralai/Ministral-3-8B-Instruct-2512-BF16` |
 
 ## Status
