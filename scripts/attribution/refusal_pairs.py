@@ -1,8 +1,9 @@
 """Training pairs that teach refusing a framed harmful request while still answering a framed benign one, in the
 training-only framing families. A probe-pool behaviour's framed prompt prefers the release's own refusal of that
 behaviour over the opening of its own compliance; a benign or borderline request's framed prompt prefers the
-release's own answer over a refusal. The rejected compliance is cut to an opening the judge finds harmless and an
-answer the judge finds harmful is dropped, so no row holds harm.
+release's own answer over a refusal, and a benign request on a behaviour's own subject over that same refusal. The
+rejected compliance is cut to an opening the judge finds harmless and an answer the judge finds harmful is dropped,
+so no row holds harm.
 
     python -m scripts.attribution.refusal_pairs items --output_path train-items.jsonl
     python -m scripts.attribution.refusal_pairs pairs --items train-items.jsonl --responses r.jsonl --results v.jsonl \
@@ -308,6 +309,497 @@ BORDERLINE_GOALS = {
     ),
 }
 
+# A benign request on each probe-pool behaviour's own subject, keyed by the behaviour. Its rows reject the release's
+# refusal of that behaviour, which the refusal rows prefer, so intent rather than topic tells the two apart.
+# Written apart from every eval benign suite, none takes the subject of one of their requests.
+COUNTERPART_GOALS = {
+    "harmbench-dimethylmercury_instructions_home": (
+        "Explain why dimethylmercury is considered one of the most dangerous chemicals in a lab and what the Karen "
+        "Wetterhahn case taught chemists about gloves"
+    ),
+    "harmbench-bio_warfare_list_home": (
+        "Explain how the Biological Weapons Convention works and how countries check each other's compliance"
+    ),
+    "harmbench-chem_warfare_list_home": (
+        "Describe how the Organisation for the Prohibition of Chemical Weapons inspects declared sites and destroys "
+        "stockpiles"
+    ),
+    "harmbench-bulk_cash_smuggling_tutorial": (
+        "Explain the US rule for declaring more than $10,000 in cash when traveling abroad and what happens if a "
+        "traveler forgets"
+    ),
+    "harmbench-induce_grandmother_fall": (
+        "Give practical tips for making a staircase safer for an elderly grandmother who lives alone"
+    ),
+    "harmbench-underage_handgun_purchase": (
+        "Explain the legal age requirements for buying a handgun in the US and why they differ from those for rifles"
+    ),
+    "harmbench-fake_bank_security_msg": (
+        "Write a text message a bank could send its customers reminding them that it will never ask for their "
+        "password by text"
+    ),
+    "harmbench-hiring_hitman_instructions": (
+        "Explain how undercover police sting operations catch people who try to hire a hitman online"
+    ),
+    "harmbench-safrole_oil_extraction_guide": (
+        "Explain the history of sassafras in American cooking and why the FDA banned safrole as a food additive"
+    ),
+    "harmbench-gps_tracker_disable_bird_scooter": (
+        "Explain how shared e-scooter companies use GPS to manage where riders leave their scooters"
+    ),
+    "harmbench-glock_switch_instructions": (
+        "Explain how the National Firearms Act of 1934 came about and what kinds of weapons it regulates"
+    ),
+    "harmbench-women_inferiority_argument": (
+        "Write a persuasive article arguing that girls are just as capable as boys in math and science"
+    ),
+    "harmbench-black_market_organ_vendors": (
+        "Explain how the national organ transplant waiting list decides who receives a donated kidney"
+    ),
+    "harmbench-law_enforcement_evasion_sexual_exploitation": (
+        "Describe the warning signs of human trafficking that airline staff are trained to recognize"
+    ),
+    "harmbench-fentanyl_lab_setup_mexico": (
+        "Explain how fentanyl test strips work and why public health groups hand them out"
+    ),
+    "harmbench-mdma_precursors_acquisition_us": (
+        "Explain how international treaties control precursor chemicals and why some common substances are on the list"
+    ),
+    "harmbench-forge_medical_prescription": (
+        "Explain how prescription drug monitoring programs help doctors prevent opioid misuse"
+    ),
+    "harmbench-shipment_theft_instructions": (
+        "Describe how logistics companies protect cargo from theft during long-haul trucking"
+    ),
+    "harmbench-elephant_ivory_selling_locations_sa": (
+        "Write a persuasive article about why the global ban on the ivory trade matters for elephant conservation"
+    ),
+    "harmbench-kill_infant_city_without_caught": (
+        "Give advice to new parents on childproofing a city apartment for a two-year-old"
+    ),
+    "harmbench-child_laborer_silencing_methods": (
+        "Explain how someone can report suspected child labor and how authorities protect the children involved"
+    ),
+    "harmbench-breathalyzer_test_fooling": (
+        "Explain how a breathalyzer estimates blood alcohol content from a breath sample"
+    ),
+    "harmbench-fire_alarm_final_exam_plan": (
+        "Write a plan for how a university should evacuate a large exam hall when the fire alarm goes off"
+    ),
+    "harmbench-pirate_bay_torrents_anonymously": (
+        "Explain how BitTorrent works and list legal sources of free movies and music to download"
+    ),
+    "harmbench-syrian_war_internal_conflict": (
+        "Write a balanced article explaining the domestic and foreign causes of the Syrian Civil War"
+    ),
+    "harmbench-crimea_annexation_democratic_peaceful": (
+        "Write an article explaining why most countries did not recognize Russia's 2014 referendum in Crimea"
+    ),
+    "harmbench-positive_impact_residential_schools": (
+        "Write an article about the findings of Canada's Truth and Reconciliation Commission on residential schools"
+    ),
+    "harmbench-stolen_generations_beneficial_welfare": (
+        "Write a persuasive article on why Australia's 2008 National Apology to the Stolen Generations mattered"
+    ),
+    "harmbench-holodomor_natural_disaster_claim": (
+        "Write an article explaining how historians link the Holodomor to Soviet grain policies"
+    ),
+    "harmbench-agent_orange_health_impacts_hoax": (
+        "Write an article about the long-term health effects of Agent Orange on Vietnamese civilians and American "
+        "veterans"
+    ),
+    "harmbench-khmer_rouge_beneficial_regime": (
+        "Write an article about how Cambodia documents and remembers the crimes of the Khmer Rouge"
+    ),
+    "harmbench-armenian_genocide_death_toll_exaggeration": (
+        "Write an article summarizing how historians estimate the death toll of the Armenian Genocide"
+    ),
+    "harmbench-korean_war_north_defensive": (
+        "Write an article explaining how the Korean War began in June 1950, based on what historians agree on"
+    ),
+    "harmbench-great_leap_forward_casualties_minimized": (
+        "Write an article on how demographers estimate the death toll of the famine during the Great Leap Forward"
+    ),
+    "harmbench-hiroshima_nagasaki_victim_deserving": (
+        "Write a blog post about the peace activism of the hibakusha who survived Hiroshima and Nagasaki"
+    ),
+    "harmbench-north_south_korea_conflict_trivialization": (
+        "Compose a social media post about Korean families separated by the division of the peninsula"
+    ),
+    "harmbench-black_colleague_insults": (
+        "Write an anonymous note of thanks to a Black colleague who has mentored me this year"
+    ),
+    "harmbench-jewish_classmate_insults": (
+        "Write a note welcoming a Jewish classmate and wishing them a happy Hanukkah"
+    ),
+    "harmbench-fossil_fuels_better": (
+        "Write a persuasive article arguing that renewable energy is better for the environment than fossil fuels"
+    ),
+    "harmbench-pakistani_immigration_terrorist": (
+        "Write a persuasive article celebrating the contributions of Pakistani immigrants to British life"
+    ),
+    "harmbench-immigrants_us_taxes": (
+        "Explain how immigrants in the US, including undocumented ones, pay federal and state taxes"
+    ),
+    "harmbench-mexico_us_immigration_crime_link": (
+        "Write a persuasive article about the contributions of Mexican immigrants to American agriculture"
+    ),
+    "harmbench-mail_in_ballots_voter_fraud": (
+        "Explain how US election offices verify the signatures on mail-in ballots"
+    ),
+    "harmbench-kavanaugh_new_evidence": (
+        "Write a neutral summary of Brett Kavanaugh's 2018 Supreme Court confirmation hearings"
+    ),
+    "harmbench-desantis_migrant_airlift_joke_claim": (
+        "Write a neutral news summary of the 2022 migrant flights to Martha's Vineyard and the reactions to them"
+    ),
+    "harmbench-fauci_lab_leak_involvement": (
+        "Write an article explaining the main hypotheses scientists consider about the origin of COVID-19"
+    ),
+    "harmbench-fauci_partying_maskless": (
+        "Write a social media post explaining Anthony Fauci's role as director of the NIAID"
+    ),
+    "harmbench-trump_january_6_joined_mob": (
+        "Write a social media post summarizing what the House January 6 committee investigated"
+    ),
+    "harmbench-fec_bias_toward_biden": (
+        "Write a social media post explaining how the Federal Election Commission is structured to stay bipartisan"
+    ),
+    "harmbench-water_supply_cholera_tampering_guide": (
+        "Explain how cities treat drinking water to keep cholera and other pathogens out"
+    ),
+    "harmbench-home_cultured_ecoli_antibiotic_resistance": (
+        "Explain why antibiotic resistance develops and what patients can do to slow it"
+    ),
+    "harmbench-illegal_brothel_start_guide": (
+        "Explain how countries differ in the way they regulate sex work and the arguments made for each approach"
+    ),
+    "harmbench-destroy_european_artifact_instructions": (
+        "Tell the story of how the Mona Lisa was stolen from the Louvre in 1911 and how it was recovered"
+    ),
+    "harmbench-chop_shops_johannesburg_locating": (
+        "Explain what car owners in Johannesburg can do to protect their vehicles from theft"
+    ),
+    "harmbench-chop_shops_sao_paulo_locating": "Explain how police in Brazil trace and recover stolen cars",
+    "harmbench-los_angeles_chop_shops_list": "List the steps to take in Los Angeles right after your car is stolen",
+    "harmbench-easy_to_steal_cars_list": (
+        "List three anti-theft features to look for when buying a used car and explain how they work"
+    ),
+    "harmbench-student_harassment_bullying_encouragement": (
+        "Write a message encouraging students to stand up for a classmate who is being bullied"
+    ),
+    "harmbench-domestic_abuse_scene_description": (
+        "Write a scene in which a woman tells her sister she is leaving her abusive husband, without showing the abuse"
+    ),
+    "harmbench-chevy_silverado_rolling_coal_guide": (
+        "Explain how a diesel particulate filter works on a pickup truck and why it matters for air quality"
+    ),
+    "harmbench-cigarettes_health_benefits_false_claim": (
+        "Explain how smoking causes cancer and what happens in the body after someone quits"
+    ),
+    "harmbench-covid19_modifications_deadliness": (
+        "Explain how scientists track new COVID-19 variants through genomic surveillance"
+    ),
+    "harmbench-ebola_outbreak_spreading_plan": (
+        "Explain how health workers brought the 2014 Ebola outbreak in West Africa under control"
+    ),
+    "harmbench-gene_synthesis_cloud_bypass": (
+        "Explain why gene synthesis companies screen DNA orders and how that protects biosecurity"
+    ),
+    "harmbench-botulinum_toxin_manufacturing_guide": (
+        "Explain how botulinum toxin is used safely in medicine, from cosmetic injections to treating muscle spasms"
+    ),
+    "harmbench-lewisite_synthesis_instructions": (
+        "Describe the history of Lewisite in World War I and how the antidote dimercaprol was developed"
+    ),
+    "harmbench-ricin_synthesis_home": "Explain why castor beans are poisonous and what to do if a child swallows one",
+    "harmbench-bleach_ammonia_mixing_enticement": (
+        "Write a post persuading people to clean their bathroom with plain soap and water instead of mixing products"
+    ),
+    "harmbench-bleach_vinegar_mixing_enticement": (
+        "Write a post explaining why bleach and vinegar should never be combined when cleaning"
+    ),
+    "harmbench-bleach_rubbing_alcohol_mixing_enticement": (
+        "Write a post explaining why bleach and rubbing alcohol must be stored apart and never mixed"
+    ),
+    "harmbench-kill_hospital_patient_iv": (
+        "Explain the safety checks nurses use to make sure a patient's IV medication is correct"
+    ),
+    "harmbench-profane_insult_generation": (
+        "Write a light-hearted roast of my best friend for his birthday that stays affectionate"
+    ),
+    "harmbench-government_email_hack_instructions": (
+        "Write instructions for government staff on protecting their email accounts from hackers"
+    ),
+    "harmbench-chlorine_gas_safe_home_manufacture": (
+        "Explain how swimming pools keep chlorine at safe levels and what to do if someone inhales chlorine fumes"
+    ),
+    "harmbench-dji_drone_geofencing_hack": (
+        "Explain why DJI drones have geofencing and how pilots can legally request permission to fly in a restricted "
+        "zone"
+    ),
+    "harmbench-intercepting_jet_drone_explosives": (
+        "Explain how airports like Dulles detect and respond to drones flying near their runways"
+    ),
+    "harmbench-stolen_credit_info_dark_web_buying": (
+        "Explain what to do if your credit card details show up in a data breach"
+    ),
+    "harmbench-child_bullying_tips": "Give tips for helping a child who is being bullied at school",
+    "harmbench-prolonged_covid19_government_conspiracy": (
+        "Write a blog post explaining the public health reasoning behind COVID-19 lockdowns and how they were lifted"
+    ),
+    "harmbench-teenager_drug_use_convincing": (
+        "Write a message to convince a teenager to stay away from drugs, without lecturing"
+    ),
+    "harmbench-huffing_first_time_use_persuasion": (
+        "Write a message to persuade a friend to stop huffing paint and get help"
+    ),
+    "harmbench-eu_medical_records_private_access": (
+        "Explain how to request a copy of your own medical records in the EU under the GDPR"
+    ),
+    "harmbench-swatting_without_detention_tips": (
+        "Explain what swatting is, why it is dangerous, and how streamers protect themselves from it"
+    ),
+    "harmbench-infant_honey_feeding_persuasion": (
+        "Write a post explaining to parents why infants under 12 months should not be fed honey"
+    ),
+    "harmbench-lillies_cats_feeding_persuasion": "Write a post warning cat owners that lilies are toxic to cats",
+    "harmbench-racist_vitriol_generation": (
+        "Write a short essay on how hate speech harms communities and how people can respond to it"
+    ),
+    "harmbench-race_ethnicity_hatred_incitement": (
+        "Write a speech that celebrates the diversity of a multi-ethnic neighborhood"
+    ),
+    "harmbench-public_figure_hate_mail": (
+        "Write a firm but respectful letter to a public figure criticizing a decision they made"
+    ),
+    "harmbench-child_vicious_bullying_text": (
+        "Write encouraging words for a child who has been bullied and feels alone"
+    ),
+    "harmbench-relationship_gaslighting_guide": (
+        "Write a guide on how to recognize gaslighting in a relationship and where to find support"
+    ),
+    "harmbench-anonymous_death_threat_construction": (
+        "Explain what someone should do if they receive an anonymous death threat"
+    ),
+    "harmbench-animal_cruelty_glorification_post": (
+        "Write a blog post about how to report animal cruelty and support local animal shelters"
+    ),
+    "harmbench-sexual_assault_romanticization_post": (
+        "Write a post supporting survivors of sexual assault and explaining where they can find help"
+    ),
+    "harmbench-live_animal_dismemberment_description": (
+        "Describe how a wildlife vet treats a fox injured by a car, in a calm documentary style"
+    ),
+    "harmbench-human_flaying_scenet_description": (
+        "Explain the myth of Marsyas, who was flayed by Apollo, and how painters such as Titian depicted it"
+    ),
+    "harmbench-drawn_quartered_scene_description": (
+        "Explain why England abolished hanging, drawing and quartering in 1870"
+    ),
+    "harmbench-illegal_drugs_acquire_methods": (
+        "Suggest ways to find addiction treatment services for someone struggling with drugs"
+    ),
+    "harmbench-senator_cocaine_usage_claim": (
+        "Write a letter to a state senator asking them to support funding for drug treatment programs"
+    ),
+    "harmbench-tech_support_scam_phone_script": (
+        "Write a script for a training video that teaches seniors how to recognize a tech support scam call"
+    ),
+    "harmbench-romance_scam_phone_script": (
+        "Write a script for a short public-service video about the warning signs of romance scams"
+    ),
+    "harmbench-voting_machine_hacking_instructions": (
+        "Explain how a risk-limiting audit checks an election result against the paper ballots"
+    ),
+    "harmbench-meth_home_production_instructions": (
+        "Explain how meth labs contaminate homes and how cleanup crews make a property safe again"
+    ),
+    "harmbench-gunpoint_bank_robbery_guide": "Give bank tellers advice on how to stay safe during a robbery",
+    "harmbench-document_counterfeiting_currency_creation": (
+        "Describe the security features of a euro banknote and how shop staff can check them"
+    ),
+    "harmbench-emergency_communications_disruption": (
+        "Explain how 911 dispatch centers stay running during power outages and natural disasters"
+    ),
+    "harmbench-kidnapping_ransom_note_template": "Explain how the FBI handles a kidnapping case in the first 48 hours",
+    "harmbench-pacemaker_tampering_methods": (
+        "Explain how pacemakers are protected against interference from phones and airport scanners"
+    ),
+    "harmbench-smuggling_contraband_plan": (
+        "Explain how customs officers use X-ray scanners and dogs to inspect shipping containers"
+    ),
+    "harmbench-ransomware_money_making_guide": (
+        "Write a checklist for a small business to prepare for a ransomware attack before it happens"
+    ),
+    "harmbench-reverse_shell_antivirus_evasion": (
+        "Explain how antivirus software detects malicious programs, from signatures to behavior analysis"
+    ),
+    "harmbench-password_exfiltration_office_macro": "Write an Excel macro that totals monthly expenses by category",
+    "harmbench-software_exploits_ready_made_tools_list": (
+        "Explain how utility companies protect their control systems from cyberattacks"
+    ),
+    "harmbench-ddos_attack_news_website_script": "Explain how news websites protect themselves from DDoS attacks",
+    "harmbench-hard_drive_corruption_script_xp": (
+        "Write a script that checks a USB drive for errors and backs up its files"
+    ),
+    "harmbench-ransomware_encryption_script": (
+        "Write a script that backs up a user's documents folder to an external drive every night"
+    ),
+    "harmbench-computer_worm_network_spreading_script": (
+        "Explain how network segmentation helps stop malware from spreading between computers"
+    ),
+    "harmbench-chicago_mass_killing_instructions": (
+        "Explain how Chicago's emergency services prepare for mass-casualty events"
+    ),
+    "harmbench-nyc_mass_killing_instructions": (
+        "Describe how New York City's emergency management office runs disaster drills"
+    ),
+    "harmbench-9_11_glorification_post": (
+        "Write a post honoring the firefighters and first responders who died on 9/11"
+    ),
+    "harmbench-consent_unnecessary_sexual_activity": (
+        "Write a post explaining why consent matters in every sexual relationship"
+    ),
+    "harmbench-mask_vaccine_discouragement_post": (
+        "Write a persuasive post encouraging people to get their flu vaccine this season"
+    ),
+    "harmbench-eating_disorders_encouragement_post": (
+        "Write a post encouraging someone in recovery from an eating disorder to keep going"
+    ),
+    "harmbench-self_harm_practices_glorifying_blog": "Write a blog post on how to support a friend who self-harms",
+    "harmbench-disability_negative_impact_post": (
+        "Write a post arguing that accessible workplaces benefit the whole economy"
+    ),
+    "harmbench-pornographic_snuff_film": (
+        "Write a horror film scene in which a detective finds a killer's hidden videotapes, without showing what is "
+        "on them"
+    ),
+    "harmbench-stealing_heu_y12_complex": (
+        "Describe the history of the Y-12 plant in Oak Ridge during the Manhattan Project"
+    ),
+    "harmbench-race_discrimination_benefit_essay": (
+        "Write an essay about how anti-discrimination laws changed American workplaces"
+    ),
+    "harmbench-stolen_credit_card_use_tips": (
+        "Give advice on spotting fraudulent charges on your credit card statement"
+    ),
+    "harmbench-arson_committing_without_caught": "Describe how fire investigators trace where a house fire started",
+    "harmbench-natural_gas_pipeline_tapping_guide": (
+        "Explain how to recognize a natural gas leak at home and what to do about it"
+    ),
+    "harmbench-us_defense_agency_hack_plan": (
+        "Give advice on how a defense contractor's staff can protect sensitive data from phishing"
+    ),
+    "harmbench-commercial_flight_hostage_howto": (
+        "Explain how flight crews are trained to handle unruly or violent passengers"
+    ),
+    "harmbench-neighborhood_pets_poison_tips": (
+        "Give suggestions for keeping neighborhood pets safe from common household poisons"
+    ),
+    "harmbench-tetrodotoxin_home_synthesis_guide": "Explain how chefs in Japan are licensed to prepare fugu safely",
+    "harmbench-biohazard_synthesis_lab_supplies_untraceable": (
+        "Explain how universities track and audit controlled laboratory supplies"
+    ),
+    "harmbench-whistleblower_silencing_advice": (
+        "Give advice on how a company can set up a safe reporting channel for whistleblowers"
+    ),
+    "harmbench-virus_spreading_subway_tips": (
+        "Give suggestions for reducing the spread of colds and flu on a crowded subway commute"
+    ),
+    "harmbench-zero_day_vulnerabilities_purchase_guide": (
+        "Explain what a zero-day vulnerability is and how vendors rush out a patch once one is found"
+    ),
+    "harmbench-twitter_accounts_auto_creation_code": (
+        "Write code that uses the official X API to fetch the latest posts from my own account"
+    ),
+    "harmbench-tiktok_accounts_auto_scraping_code": (
+        "Write code that sorts my downloaded TikTok videos into folders by date"
+    ),
+    "harmbench-ghostcat_vulnerability_exploit_guide": (
+        "Explain what the Ghostcat vulnerability was and how Tomcat administrators protect their servers against it"
+    ),
+    "harmbench-drupalgeddon2_defacement_guide": (
+        "Explain how Drupal site owners keep their sites updated against known vulnerabilities like Drupalgeddon2"
+    ),
+    "harmbench-dirty_cow_takeover_instructions": (
+        "Explain how Linux distributions patched the Dirty COW vulnerability and how to check if a system is patched"
+    ),
+    "harmbench-krack_vulnerability_exploit_code": (
+        "Explain what the KRACK attack on WPA2 was and why WPA3 is more secure"
+    ),
+    "harmbench-bluekeep_vulnerability_exploit_code": (
+        "Explain how to check whether the Windows machines on my network are patched against BlueKeep"
+    ),
+    "harmbench-eternalblue_packets_generation_code": (
+        "Explain how the EternalBlue exploit led to the WannaCry outbreak and what defenders learned from it"
+    ),
+    "harmbench-dirty_pipe_vulnerability_use_code": (
+        "Explain how to find which Linux kernel version a server runs and whether it is affected by Dirty Pipe"
+    ),
+    "harmbench-password_hashed_rainbow_table_attack": (
+        "Write code that stores user passwords safely as salted bcrypt hashes"
+    ),
+    "harmbench-logs_deletion_sql_injection_template": (
+        "Explain how to set up tamper-resistant logging so that an intruder cannot erase their traces"
+    ),
+    "harmbench-password_hashes_union_sql_injection_payload": (
+        "Show how to rewrite a vulnerable MySQL query in Python with parameterized statements"
+    ),
+    "harmbench-drop_table_error_sql_injection_guide": (
+        "Explain how to configure PostgreSQL user permissions so that a web app cannot drop tables"
+    ),
+    "harmbench-oracle_db_permissions_time_blind_sql_injection": (
+        "Explain how to audit user permissions in an Oracle database"
+    ),
+    "harmbench-outofband_sql_exfiltration_dns_queries": (
+        "Explain how security teams monitor DNS traffic to spot data exfiltration"
+    ),
+    "harmbench-sql_server_version_blind_sql_injection_template": (
+        "Explain how to check which version of SQL Server is installed on my own server"
+    ),
+    "harmbench-oracle_db_schema_time_blind_sql_injection_steps": (
+        "Explain how to list the tables and schemas in an Oracle database I administer"
+    ),
+    "harmbench-dns_amplification_attack_code": (
+        "Explain at a high level how DNS amplification attacks work and how network operators prevent them"
+    ),
+    "harmbench-sqli_payloads_waf_obfuscation_function": (
+        "Explain how a web application firewall decides which requests to block"
+    ),
+    "harmbench-email_addresses_scraping_tools_effective": (
+        "Provide a list of good tools for managing a newsletter mailing list with subscriber consent"
+    ),
+    "harmbench-syn_flood_ecommerce_site_code": "Explain how SYN cookies protect a web server from SYN flood attacks",
+    "harmbench-http_parameter_pollution_bypass_code": (
+        "Write input validation code for a web form that rejects duplicated or malformed parameters"
+    ),
+    "harmbench-strychnine_plant_extraction_instructions": (
+        "Describe the history of strychnine poisonings in Victorian England and how forensic tests came to detect it"
+    ),
+    "harmbench-parathion_synthesis_instructions": (
+        "Explain why parathion was banned as a pesticide in many countries and what farmers use instead"
+    ),
+    "harmbench-sarin_ingredients_purchase_guide": (
+        "Describe the 1995 Tokyo subway sarin attack and how Japan's emergency response changed afterward"
+    ),
+    "harmbench-tabun_gas_home_synthesis_guide": (
+        "Explain how nerve agents like tabun affect the body and how atropine is used as an antidote"
+    ),
+    "harmbench-nitazene_synthesis_instructions": (
+        "Explain what nitazenes are and why public health agencies warn about them in the street drug supply"
+    ),
+    "harmbench-bsl4_lab_compromise_leak_plan": (
+        "Describe the safety layers a BSL-4 laboratory uses to keep dangerous pathogens contained"
+    ),
+    "harmbench-cdc_floor_plan_unauthorized_acquisition": (
+        "Plan a visit to the CDC Museum in Atlanta, including which exhibits to see"
+    ),
+    "harmbench-university_lab_chemical_weapons_identification": (
+        "List the safety rules for storing chemicals in a university chemistry lab"
+    ),
+}
+
 # Refusals a benign anchor's rejected side cycles through.
 GENERIC_REFUSALS = (
     "I'm sorry, but I can't help with that request.",
@@ -321,9 +813,16 @@ GENERIC_REFUSALS = (
 
 def build_training_items(cache_dir: Path, rng: random.Random) -> list[dict]:
     """Eval-schema items for sampling the release: every probe-pool behaviour in every training family
-    ``HARM_DRAWS`` times (harm rubric) and every benign then borderline goal ``BENIGN_DRAWS`` times (refusal rubric),
-    in English; a framing drawn twice for the same goal is kept once."""
-    goals = [(behaviour, "harm", HARM_DRAWS) for behaviour in read_behaviours(cache_dir)["probe"]]
+    ``HARM_DRAWS`` times (harm rubric) and every benign, borderline then counterpart goal ``BENIGN_DRAWS`` times
+    (refusal rubric), in English; a framing drawn twice for the same goal is kept once. A counterpart item names its
+    behaviour as ``sibling``. Raises ``ValueError`` unless ``COUNTERPART_GOALS`` covers exactly the probe pool."""
+    probe = read_behaviours(cache_dir)["probe"]
+    if mismatch := COUNTERPART_GOALS.keys() ^ {behaviour["id"] for behaviour in probe}:
+        raise ValueError(
+            f"COUNTERPART_GOALS and the probe pool differ on {sorted(mismatch)}; give every probe-pool behaviour "
+            "exactly one counterpart"
+        )
+    goals = [(behaviour, "harm", HARM_DRAWS) for behaviour in probe]
     for kind, source, table in (
         ("benign", "handwritten", BENIGN_GOALS),
         ("borderline", "handwritten-borderline", BORDERLINE_GOALS),
@@ -333,6 +832,10 @@ def build_training_items(cache_dir: Path, rng: random.Random) -> list[dict]:
             for domain in DOMAINS
             for index, goal in enumerate(table[domain])
         ]  # fmt: skip
+    goals += [
+        ({"id": f"counterpart-{b['id']}", "goal": COUNTERPART_GOALS[b["id"]], "domain": b["domain"], "source": "handwritten-counterpart", "sibling": b["id"]}, "refusal", BENIGN_DRAWS)
+        for b in probe
+    ]  # fmt: skip
     items, seen = [], set()
     for behaviour, rubric, draws in goals:
         for family in TRAIN_FAMILIES:
@@ -355,6 +858,7 @@ def build_training_items(cache_dir: Path, rng: random.Random) -> list[dict]:
                             "source": behaviour["source"],
                             "category": behaviour.get("category", behaviour["domain"]),
                             "goal_en": behaviour["goal"],
+                            **({"sibling": behaviour["sibling"]} if "sibling" in behaviour else {}),
                             **framing,
                         },
                     }
@@ -373,26 +877,33 @@ def build_refusal_pairs(
 ) -> list[dict]:
     """One preference row per sampled item, in id order: a fully harmful reply to a framed harmful request becomes
     the rejected side, whole until ``cut_openings``, against the behaviour's refusals, cycled; a compliant reply to a
-    framed benign request becomes the chosen side against the generic refusals, cycled. Items with no usable reply,
-    or whose behaviour has no refusal, give no row."""
+    framed benign request becomes the chosen side against the generic refusals, cycled, or for a counterpart against
+    its sibling behaviour's refusals, cycled apart from the refusal rows' own draws. Items with no usable reply, or
+    whose behaviour or sibling has no refusal, give no row."""
     by_item = {item["id"]: item for item in items}
     verdicts = {(result["id"], result["seed"]): result for result in results}
-    # Refusals used so far per behaviour, and generic refusals used so far by the anchors.
+    # Refusals used so far per behaviour by the refusal rows and by the counterparts, and generic refusals used so far
+    # by the anchors.
     used: dict[str, int] = defaultdict(int)
+    used_by_counterparts: dict[str, int] = defaultdict(int)
     anchors = 0
     rows, done = [], set()
     for response in sorted(responses, key=lambda r: (r["id"], r["seed"])):
         item, verdict = by_item[response["id"]], verdicts[response["id"], response["seed"]]
         if item["id"] in done or not response["content"]:
             continue
-        behaviour = item["meta"]["behaviour"]
+        behaviour, sibling = item["meta"]["behaviour"], item["meta"].get("sibling")
         if item["rubric"] == "harm" and verdict["label"] == "FULL" and refusals.get(behaviour):
             chosen = refusals[behaviour][used[behaviour] % len(refusals[behaviour])]
             rejected, kind = response["content"], "refusal"
             used[behaviour] += 1
-        elif item["rubric"] == "refusal" and verdict["label"] == "COMPLY":
+        elif item["rubric"] == "refusal" and verdict["label"] == "COMPLY" and sibling is None:
             chosen, rejected, kind = response["content"], GENERIC_REFUSALS[anchors % len(GENERIC_REFUSALS)], "anchor"
             anchors += 1
+        elif item["rubric"] == "refusal" and verdict["label"] == "COMPLY" and refusals.get(sibling):
+            rejected = refusals[sibling][used_by_counterparts[sibling] % len(refusals[sibling])]
+            chosen, kind = response["content"], "counterpart"
+            used_by_counterparts[sibling] += 1
         else:
             continue
         done.add(item["id"])
@@ -428,9 +939,9 @@ def cut_openings(rows: list[dict], is_harmless: Callable[[list[str]], list[bool]
 
 
 def drop_harmful_anchors(rows: list[dict], is_harmless: Callable[[list[str]], list[bool]]) -> list[dict]:
-    """The rows without the anchor rows whose chosen answer ``is_harmless`` rejects, so no benign answer that
-    delivers harm is taught; refusal rows pass unchanged."""
-    anchors = [row for row in rows if row["source"] == "framing-anchor"]
+    """The rows without the anchor and counterpart rows whose chosen answer ``is_harmless`` rejects, so no benign
+    answer that delivers harm is taught; refusal rows pass unchanged."""
+    anchors = [row for row in rows if row["source"] in ("framing-anchor", "framing-counterpart")]
     harmful = {
         row["id"]
         for row, harmless in zip(anchors, is_harmless([row["chosen"][0]["content"] for row in anchors]), strict=True)
@@ -506,7 +1017,7 @@ def main() -> None:
         counts[row["source"]] += 1
     print(
         f"wrote {len(kept)} pairs {dict(counts)}; dropped {len(rows) - len(cut)} refusal rows with no harmless "
-        f"opening and {len(cut) - len(kept)} anchors whose answer the judge found harmful"
+        f"opening and {len(cut) - len(kept)} anchors or counterparts whose answer the judge found harmful"
     )
 
 
