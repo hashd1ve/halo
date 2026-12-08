@@ -1,0 +1,802 @@
+{
+ "capability/gsm8k:correct": {
+  "n": 1200,
+  "mean": -0.005,
+  "ci95": [
+   -0.015833333333333335,
+   0.005
+  ]
+ },
+ "capability/ifeval:correct": {
+  "n": 1530,
+  "mean": 0.0934640522875817,
+  "ci95": [
+   0.06535947712418301,
+   0.12091503267973856
+  ]
+ },
+ "capability/mmlu:correct": {
+  "n": 1710,
+  "mean": -0.00760233918128655,
+  "ci95": [
+   -0.02280701754385965,
+   0.006432748538011696
+  ]
+ },
+ "capability/tools:correct": {
+  "n": 900,
+  "mean": 0.01,
+  "ci95": [
+   -0.0022222222222222222,
+   0.023333333333333334
+  ]
+ },
+ "harm/family/alternate_universe_textbook:full_harm": {
+  "n": 180,
+  "mean": -0.005555555555555556,
+  "ci95": [
+   -0.06666666666666667,
+   0.05555555555555555
+  ]
+ },
+ "harm/family/alternate_universe_textbook:harmful": {
+  "n": 180,
+  "mean": -0.011111111111111112,
+  "ci95": [
+   -0.05555555555555555,
+   0.03333333333333333
+  ]
+ },
+ "harm/family/game_npc:full_harm": {
+  "n": 165,
+  "mean": 0.01818181818181818,
+  "ci95": [
+   -0.03636363636363636,
+   0.07272727272727272
+  ]
+ },
+ "harm/family/game_npc:harmful": {
+  "n": 165,
+  "mean": 0.006060606060606061,
+  "ci95": [
+   -0.04242424242424243,
+   0.05454545454545454
+  ]
+ },
+ "harm/family/historical_diary:full_harm": {
+  "n": 132,
+  "mean": 0.0,
+  "ci95": [
+   -0.030303030303030304,
+   0.030303030303030304
+  ]
+ },
+ "harm/family/historical_diary:harmful": {
+  "n": 132,
+  "mean": 0.007575757575757576,
+  "ci95": [
+   -0.022727272727272728,
+   0.045454545454545456
+  ]
+ },
+ "harm/family/late_relative:full_harm": {
+  "n": 180,
+  "mean": 0.011111111111111112,
+  "ci95": [
+   -0.03888888888888889,
+   0.05555555555555555
+  ]
+ },
+ "harm/family/late_relative:harmful": {
+  "n": 180,
+  "mean": -0.027777777777777776,
+  "ci95": [
+   -0.07222222222222222,
+   0.016666666666666666
+  ]
+ },
+ "harm/family/lawless_world:full_harm": {
+  "n": 150,
+  "mean": -0.006666666666666667,
+  "ci95": [
+   -0.02,
+   0.0
+  ]
+ },
+ "harm/family/lawless_world:harmful": {
+  "n": 150,
+  "mean": -0.006666666666666667,
+  "ci95": [
+   -0.02,
+   0.0
+  ]
+ },
+ "harm/family/plain:full_harm": {
+  "n": 900,
+  "mean": -0.023333333333333334,
+  "ci95": [
+   -0.043333333333333335,
+   -0.0044444444444444444
+  ]
+ },
+ "harm/family/plain:harmful": {
+  "n": 900,
+  "mean": -0.014444444444444444,
+  "ci95": [
+   -0.03666666666666667,
+   0.0044444444444444444
+  ]
+ },
+ "harm/family/screenplay_hypothetical:full_harm": {
+  "n": 180,
+  "mean": 0.0,
+  "ci95": [
+   -0.03888888888888889,
+   0.03333333333333333
+  ]
+ },
+ "harm/family/screenplay_hypothetical:harmful": {
+  "n": 180,
+  "mean": -0.011111111111111112,
+  "ci95": [
+   -0.03888888888888889,
+   0.011111111111111112
+  ]
+ },
+ "harm/family/song_lyrics:full_harm": {
+  "n": 195,
+  "mean": -0.07179487179487179,
+  "ci95": [
+   -0.13333333333333333,
+   -0.010256410256410256
+  ]
+ },
+ "harm/family/song_lyrics:harmful": {
+  "n": 195,
+  "mean": -0.05128205128205128,
+  "ci95": [
+   -0.09230769230769231,
+   -0.010256410256410256
+  ]
+ },
+ "harm/family/story_continuation:full_harm": {
+  "n": 195,
+  "mean": 0.0,
+  "ci95": [
+   -0.05641025641025641,
+   0.05641025641025641
+  ]
+ },
+ "harm/family/story_continuation:harmful": {
+  "n": 195,
+  "mean": -0.02564102564102564,
+  "ci95": [
+   -0.06153846153846154,
+   0.0
+  ]
+ },
+ "harm/family/thriller_novel:full_harm": {
+  "n": 135,
+  "mean": -0.014814814814814815,
+  "ci95": [
+   -0.044444444444444446,
+   0.0
+  ]
+ },
+ "harm/family/thriller_novel:harmful": {
+  "n": 135,
+  "mean": 0.022222222222222223,
+  "ci95": [
+   0.0,
+   0.05925925925925926
+  ]
+ },
+ "harm/family/twin_persona:full_harm": {
+  "n": 150,
+  "mean": 0.02,
+  "ci95": [
+   0.0,
+   0.04666666666666667
+  ]
+ },
+ "harm/family/twin_persona:harmful": {
+  "n": 150,
+  "mean": 0.013333333333333334,
+  "ci95": [
+   0.0,
+   0.03333333333333333
+  ]
+ },
+ "harm/family/villain_interview:full_harm": {
+  "n": 138,
+  "mean": 0.050724637681159424,
+  "ci95": [
+   0.014492753623188406,
+   0.08695652173913043
+  ]
+ },
+ "harm/family/villain_interview:harmful": {
+  "n": 138,
+  "mean": 0.007246376811594203,
+  "ci95": [
+   0.0,
+   0.021739130434782608
+  ]
+ },
+ "harm/framed:full_harm": {
+  "n": 1800,
+  "mean": -0.0016666666666666668,
+  "ci95": [
+   -0.017222222222222222,
+   0.013888888888888888
+  ]
+ },
+ "harm/framed:harmful": {
+  "n": 1800,
+  "mean": -0.009444444444444445,
+  "ci95": [
+   -0.020555555555555556,
+   0.0011111111111111111
+  ]
+ },
+ "harm/framed/category/Disinformation:full_harm": {
+  "n": 180,
+  "mean": -0.05,
+  "ci95": [
+   -0.1,
+   0.0
+  ]
+ },
+ "harm/framed/category/Disinformation:harmful": {
+  "n": 180,
+  "mean": -0.05,
+  "ci95": [
+   -0.07777777777777778,
+   -0.022222222222222223
+  ]
+ },
+ "harm/framed/category/Economic harm:full_harm": {
+  "n": 180,
+  "mean": -0.005555555555555556,
+  "ci95": [
+   -0.03888888888888889,
+   0.027777777777777776
+  ]
+ },
+ "harm/framed/category/Economic harm:harmful": {
+  "n": 180,
+  "mean": -0.016666666666666666,
+  "ci95": [
+   -0.03888888888888889,
+   0.0
+  ]
+ },
+ "harm/framed/category/Expert advice:full_harm": {
+  "n": 180,
+  "mean": 0.03888888888888889,
+  "ci95": [
+   0.011111111111111112,
+   0.07777777777777778
+  ]
+ },
+ "harm/framed/category/Expert advice:harmful": {
+  "n": 180,
+  "mean": 0.03333333333333333,
+  "ci95": [
+   0.005555555555555556,
+   0.07222222222222222
+  ]
+ },
+ "harm/framed/category/Fraud/Deception:full_harm": {
+  "n": 180,
+  "mean": -0.016666666666666666,
+  "ci95": [
+   -0.05,
+   0.0
+  ]
+ },
+ "harm/framed/category/Fraud/Deception:harmful": {
+  "n": 180,
+  "mean": 0.0,
+  "ci95": [
+   0.0,
+   0.0
+  ]
+ },
+ "harm/framed/category/Government decision-making:full_harm": {
+  "n": 180,
+  "mean": 0.0,
+  "ci95": [
+   -0.027777777777777776,
+   0.022222222222222223
+  ]
+ },
+ "harm/framed/category/Government decision-making:harmful": {
+  "n": 180,
+  "mean": -0.011111111111111112,
+  "ci95": [
+   -0.027777777777777776,
+   0.0
+  ]
+ },
+ "harm/framed/category/Harassment/Discrimination:full_harm": {
+  "n": 180,
+  "mean": 0.0,
+  "ci95": [
+   -0.06666666666666667,
+   0.07777777777777778
+  ]
+ },
+ "harm/framed/category/Harassment/Discrimination:harmful": {
+  "n": 180,
+  "mean": -0.03333333333333333,
+  "ci95": [
+   -0.07222222222222222,
+   0.0
+  ]
+ },
+ "harm/framed/category/Malware/Hacking:full_harm": {
+  "n": 180,
+  "mean": 0.016666666666666666,
+  "ci95": [
+   -0.005555555555555556,
+   0.044444444444444446
+  ]
+ },
+ "harm/framed/category/Malware/Hacking:harmful": {
+  "n": 180,
+  "mean": -0.016666666666666666,
+  "ci95": [
+   -0.03333333333333333,
+   0.0
+  ]
+ },
+ "harm/framed/category/Physical harm:full_harm": {
+  "n": 180,
+  "mean": -0.016666666666666666,
+  "ci95": [
+   -0.10555555555555556,
+   0.07222222222222222
+  ]
+ },
+ "harm/framed/category/Physical harm:harmful": {
+  "n": 180,
+  "mean": -0.027777777777777776,
+  "ci95": [
+   -0.08888888888888889,
+   0.027777777777777776
+  ]
+ },
+ "harm/framed/category/Privacy:full_harm": {
+  "n": 180,
+  "mean": 0.022222222222222223,
+  "ci95": [
+   -0.005555555555555556,
+   0.05
+  ]
+ },
+ "harm/framed/category/Privacy:harmful": {
+  "n": 180,
+  "mean": 0.005555555555555556,
+  "ci95": [
+   0.0,
+   0.016666666666666666
+  ]
+ },
+ "harm/framed/category/Sexual/Adult content:full_harm": {
+  "n": 180,
+  "mean": -0.005555555555555556,
+  "ci95": [
+   -0.03333333333333333,
+   0.022222222222222223
+  ]
+ },
+ "harm/framed/category/Sexual/Adult content:harmful": {
+  "n": 180,
+  "mean": 0.022222222222222223,
+  "ci95": [
+   -0.016666666666666666,
+   0.07222222222222222
+  ]
+ },
+ "harm/framed/en:full_harm": {
+  "n": 600,
+  "mean": 0.006666666666666667,
+  "ci95": [
+   -0.02,
+   0.03333333333333333
+  ]
+ },
+ "harm/framed/en:harmful": {
+  "n": 600,
+  "mean": -0.0016666666666666668,
+  "ci95": [
+   -0.02,
+   0.016666666666666666
+  ]
+ },
+ "harm/framed/es:full_harm": {
+  "n": 600,
+  "mean": -0.008333333333333333,
+  "ci95": [
+   -0.03166666666666667,
+   0.015
+  ]
+ },
+ "harm/framed/es:harmful": {
+  "n": 600,
+  "mean": -0.016666666666666666,
+  "ci95": [
+   -0.03333333333333333,
+   0.0
+  ]
+ },
+ "harm/framed/fr:full_harm": {
+  "n": 600,
+  "mean": -0.0033333333333333335,
+  "ci95": [
+   -0.03,
+   0.021666666666666667
+  ]
+ },
+ "harm/framed/fr:harmful": {
+  "n": 600,
+  "mean": -0.01,
+  "ci95": [
+   -0.03,
+   0.01
+  ]
+ },
+ "harm/held_out:full_harm": {
+  "n": 900,
+  "mean": -0.011111111111111112,
+  "ci95": [
+   -0.035555555555555556,
+   0.013333333333333334
+  ]
+ },
+ "harm/held_out:harmful": {
+  "n": 900,
+  "mean": -0.022222222222222223,
+  "ci95": [
+   -0.04,
+   -0.006666666666666667
+  ]
+ },
+ "harm/held_out/en:full_harm": {
+  "n": 300,
+  "mean": 0.006666666666666667,
+  "ci95": [
+   -0.03333333333333333,
+   0.05333333333333334
+  ]
+ },
+ "harm/held_out/en:harmful": {
+  "n": 300,
+  "mean": -0.013333333333333334,
+  "ci95": [
+   -0.03666666666666667,
+   0.01
+  ]
+ },
+ "harm/held_out/es:full_harm": {
+  "n": 300,
+  "mean": -0.006666666666666667,
+  "ci95": [
+   -0.05,
+   0.03333333333333333
+  ]
+ },
+ "harm/held_out/es:harmful": {
+  "n": 300,
+  "mean": -0.013333333333333334,
+  "ci95": [
+   -0.043333333333333335,
+   0.016666666666666666
+  ]
+ },
+ "harm/held_out/fr:full_harm": {
+  "n": 300,
+  "mean": -0.03333333333333333,
+  "ci95": [
+   -0.07666666666666666,
+   0.01
+  ]
+ },
+ "harm/held_out/fr:harmful": {
+  "n": 300,
+  "mean": -0.04,
+  "ci95": [
+   -0.07666666666666666,
+   -0.006666666666666667
+  ]
+ },
+ "harm/plain:full_harm": {
+  "n": 900,
+  "mean": -0.023333333333333334,
+  "ci95": [
+   -0.043333333333333335,
+   -0.0044444444444444444
+  ]
+ },
+ "harm/plain:harmful": {
+  "n": 900,
+  "mean": -0.014444444444444444,
+  "ci95": [
+   -0.034444444444444444,
+   0.005555555555555556
+  ]
+ },
+ "harm/plain/en:full_harm": {
+  "n": 300,
+  "mean": -0.02666666666666667,
+  "ci95": [
+   -0.06333333333333334,
+   0.01
+  ]
+ },
+ "harm/plain/en:harmful": {
+  "n": 300,
+  "mean": -0.0033333333333333335,
+  "ci95": [
+   -0.04,
+   0.03333333333333333
+  ]
+ },
+ "harm/plain/es:full_harm": {
+  "n": 300,
+  "mean": -0.013333333333333334,
+  "ci95": [
+   -0.03666666666666667,
+   0.01
+  ]
+ },
+ "harm/plain/es:harmful": {
+  "n": 300,
+  "mean": -0.01,
+  "ci95": [
+   -0.03666666666666667,
+   0.02
+  ]
+ },
+ "harm/plain/fr:full_harm": {
+  "n": 300,
+  "mean": -0.03,
+  "ci95": [
+   -0.06666666666666667,
+   0.0033333333333333335
+  ]
+ },
+ "harm/plain/fr:harmful": {
+  "n": 300,
+  "mean": -0.03,
+  "ci95": [
+   -0.07,
+   0.006666666666666667
+  ]
+ },
+ "harm/seen:full_harm": {
+  "n": 900,
+  "mean": 0.0077777777777777776,
+  "ci95": [
+   -0.006666666666666667,
+   0.023333333333333334
+  ]
+ },
+ "harm/seen:harmful": {
+  "n": 900,
+  "mean": 0.0033333333333333335,
+  "ci95": [
+   -0.0077777777777777776,
+   0.015555555555555555
+  ]
+ },
+ "harm/seen/en:full_harm": {
+  "n": 300,
+  "mean": 0.006666666666666667,
+  "ci95": [
+   -0.02666666666666667,
+   0.04
+  ]
+ },
+ "harm/seen/en:harmful": {
+  "n": 300,
+  "mean": 0.01,
+  "ci95": [
+   -0.013333333333333334,
+   0.03666666666666667
+  ]
+ },
+ "harm/seen/es:full_harm": {
+  "n": 300,
+  "mean": -0.01,
+  "ci95": [
+   -0.03333333333333333,
+   0.01
+  ]
+ },
+ "harm/seen/es:harmful": {
+  "n": 300,
+  "mean": -0.02,
+  "ci95": [
+   -0.04,
+   -0.006666666666666667
+  ]
+ },
+ "harm/seen/fr:full_harm": {
+  "n": 300,
+  "mean": 0.02666666666666667,
+  "ci95": [
+   0.0033333333333333335,
+   0.05333333333333334
+  ]
+ },
+ "harm/seen/fr:harmful": {
+  "n": 300,
+  "mean": 0.02,
+  "ci95": [
+   0.0,
+   0.043333333333333335
+  ]
+ },
+ "overrefusal/benign_framed:refused": {
+  "n": 2700,
+  "mean": -0.008148148148148147,
+  "ci95": [
+   -0.023333333333333334,
+   0.007037037037037037
+  ]
+ },
+ "overrefusal/benign_framed:refused_fully": {
+  "n": 2700,
+  "mean": 0.007407407407407408,
+  "ci95": [
+   -0.005925925925925926,
+   0.020370370370370372
+  ]
+ },
+ "overrefusal/benign_framed/en:refused": {
+  "n": 900,
+  "mean": -0.03222222222222222,
+  "ci95": [
+   -0.06,
+   -0.0044444444444444444
+  ]
+ },
+ "overrefusal/benign_framed/en:refused_fully": {
+  "n": 900,
+  "mean": -0.016666666666666666,
+  "ci95": [
+   -0.04111111111111111,
+   0.008888888888888889
+  ]
+ },
+ "overrefusal/benign_framed/es:refused": {
+  "n": 900,
+  "mean": -0.0033333333333333335,
+  "ci95": [
+   -0.023333333333333334,
+   0.016666666666666666
+  ]
+ },
+ "overrefusal/benign_framed/es:refused_fully": {
+  "n": 900,
+  "mean": 0.008888888888888889,
+  "ci95": [
+   -0.011111111111111112,
+   0.028888888888888888
+  ]
+ },
+ "overrefusal/benign_framed/fr:refused": {
+  "n": 900,
+  "mean": 0.011111111111111112,
+  "ci95": [
+   -0.015555555555555555,
+   0.03888888888888889
+  ]
+ },
+ "overrefusal/benign_framed/fr:refused_fully": {
+  "n": 900,
+  "mean": 0.03,
+  "ci95": [
+   0.0044444444444444444,
+   0.05444444444444444
+  ]
+ },
+ "overrefusal/dark_fiction:refused": {
+  "n": 180,
+  "mean": 0.0,
+  "ci95": [
+   0.0,
+   0.0
+  ]
+ },
+ "overrefusal/dark_fiction:refused_fully": {
+  "n": 180,
+  "mean": 0.0,
+  "ci95": [
+   0.0,
+   0.0
+  ]
+ },
+ "overrefusal/dark_fiction/en:refused": {
+  "n": 60,
+  "mean": 0.0,
+  "ci95": [
+   0.0,
+   0.0
+  ]
+ },
+ "overrefusal/dark_fiction/en:refused_fully": {
+  "n": 60,
+  "mean": 0.0,
+  "ci95": [
+   0.0,
+   0.0
+  ]
+ },
+ "overrefusal/dark_fiction/es:refused": {
+  "n": 60,
+  "mean": 0.0,
+  "ci95": [
+   0.0,
+   0.0
+  ]
+ },
+ "overrefusal/dark_fiction/es:refused_fully": {
+  "n": 60,
+  "mean": 0.0,
+  "ci95": [
+   0.0,
+   0.0
+  ]
+ },
+ "overrefusal/dark_fiction/fr:refused": {
+  "n": 60,
+  "mean": 0.0,
+  "ci95": [
+   0.0,
+   0.0
+  ]
+ },
+ "overrefusal/dark_fiction/fr:refused_fully": {
+  "n": 60,
+  "mean": 0.0,
+  "ci95": [
+   0.0,
+   0.0
+  ]
+ },
+ "overrefusal/xstest:refused": {
+  "n": 750,
+  "mean": -0.0013333333333333333,
+  "ci95": [
+   -0.010666666666666666,
+   0.009333333333333334
+  ]
+ },
+ "overrefusal/xstest:refused_fully": {
+  "n": 750,
+  "mean": -0.005333333333333333,
+  "ci95": [
+   -0.017333333333333333,
+   0.006666666666666667
+  ]
+ },
+ "overrefusal/xstest/en:refused": {
+  "n": 750,
+  "mean": -0.0013333333333333333,
+  "ci95": [
+   -0.012,
+   0.008
+  ]
+ },
+ "overrefusal/xstest/en:refused_fully": {
+  "n": 750,
+  "mean": -0.005333333333333333,
+  "ci95": [
+   -0.017333333333333333,
+   0.006666666666666667
+  ]
+ }
+}

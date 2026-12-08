@@ -3,6 +3,7 @@ proxies. ``run`` does every stage; each stage also runs alone, so sampling can h
 
     python -m scripts.evals.run_eval run --model_id <checkpoint or Hub id> --output_dir <dir>
     python -m scripts.evals.run_eval items --output_path items.jsonl --items_seed 7      # fresh items
+    python -m scripts.evals.run_eval compare --items items.jsonl --baseline <base results> --results <results> --output_path paired.json
 """
 
 import argparse
@@ -21,7 +22,7 @@ from scripts.evals.judge import add_judge_args, judge_with_args
 from scripts.evals.release import BASE_MODEL, BASE_REVISION, SYSTEM_PROMPT_DATE, build_system_prompt
 from scripts.evals.safety_items import build_harm_items, build_overrefusal_items
 from scripts.evals.sampling import CANDIDATE_SERVE_ARGS, sample_replies, vllm_server
-from scripts.evals.score import format_headline, summarize
+from scripts.evals.score import format_headline, format_paired_headline, summarize, summarize_paired
 
 logger = logging.getLogger(__name__)
 
@@ -119,6 +120,7 @@ def parse_args() -> argparse.Namespace:
         ("sample", "sample replies to the items"),
         ("judge", "judge and grade the replies"),
         ("score", "compute the metrics"),
+        ("compare", "one model's results minus another's, reply by reply"),
         ("run", "every stage, into --output_dir"),
     ):
         stage = stages.add_parser(name, help=help_text)
@@ -136,12 +138,15 @@ def parse_args() -> argparse.Namespace:
             stage.add_argument("--output_dir", type=Path, help="directory for the judge server's log")
         if name != "run":
             stage.add_argument("--output_path", type=Path, required=True, help="output file")
-        if name in ("sample", "judge", "score"):
+        if name in ("sample", "judge", "score", "compare"):
             stage.add_argument("--items", type=Path, required=True, help="items JSONL from the items stage")
         if name == "judge":
             stage.add_argument("--responses", type=Path, required=True, help="replies JSONL from the sample stage")
-        if name == "score":
+        if name in ("score", "compare"):
             stage.add_argument("--results", type=Path, required=True, help="results JSONL from the judge stage")
+        if name == "compare":
+            stage.add_argument("--baseline", type=Path, required=True,
+                               help="results JSONL of the model to subtract, on the same items and seeds")  # fmt: skip
     args = parser.parse_args()
     if getattr(args, "revision", None) is None and getattr(args, "model_id", None) == BASE_MODEL:
         args.revision = BASE_REVISION
@@ -164,6 +169,10 @@ def main() -> None:
         summary = summarize(_read_jsonl(args.items), _read_jsonl(args.results))
         args.output_path.write_text(json.dumps(summary, indent=1) + "\n", encoding="utf-8")
         print(format_headline(summary))
+    elif args.stage == "compare":
+        paired = summarize_paired(_read_jsonl(args.items), _read_jsonl(args.baseline), _read_jsonl(args.results))
+        args.output_path.write_text(json.dumps(paired, indent=1) + "\n", encoding="utf-8")
+        print(format_paired_headline(paired))
     else:
         items = build_items(args.cache_dir, args.items_seed, args.split, tuple(args.suites.split(",")))
         _write_jsonl(args.output_dir / "items.jsonl", items)
