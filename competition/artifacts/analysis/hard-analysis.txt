@@ -1,0 +1,37 @@
+run                          effort     acc reasoning    gen s/solved
+r3-control-hard              medium   48.2%      8966   8990    3.270
+r3-control-hard              low      18.7%      1862   1891    1.801
+r3-control-hard              high     37.6%     13642  13654    5.365
+r3-loop-x2-hard              medium   51.8%      9027   9052    4.154
+r3-loop-x2-hard              low      24.1%      1867   1905    1.845
+r3-loop-x2-hard              high     44.0%     12193  12211    5.920
+r3-loop-x3-hard              medium   49.4%      8933   8958    5.430
+r3-loop-x3-hard              low      22.2%      1907   1943    2.547
+r3-loop-x3-hard              high     45.9%     12236  12254    7.122
+release-hard                 medium   43.7%     10509  10538    3.923
+release-hard                 low      16.3%      1533   1570    1.699
+release-hard                 high     10.6%     15820  15834   20.926
+
+paired vs r3-control-hard (per-task accuracy difference, 95% bootstrap CI)
+r3-loop-x2-hard              medium   +3.5%  [-0.7%, +7.8%]  n=141
+r3-loop-x2-hard              low      +5.4%  [+2.1%, +9.0%]  n=141
+r3-loop-x2-hard              high     +6.4%  [+1.9%, +10.9%]  n=141
+r3-loop-x3-hard              medium   +1.2%  [-3.3%, +5.7%]  n=141
+r3-loop-x3-hard              low      +3.5%  [+0.2%, +7.1%]  n=141
+r3-loop-x3-hard              high     +8.3%  [+4.5%, +12.5%]  n=141
+release-hard                 medium   -4.5%  [-9.2%, +0.5%]  n=141
+release-hard                 low      -2.4%  [-6.1%, +1.2%]  n=141
+release-hard                 high    -27.0%  [-32.6%, -21.7%]  n=141
+
+release-hard     medium p50 10570 p90 16384 p99 16384 max 16384 capped 109/423 noanswer 117 acc_uncapped 58.9%
+release-hard     low    p50  1547 p90  2942 p99  3980 max  4396 capped   0/423 noanswer  22 acc_uncapped 16.3%
+release-hard     high   p50 16384 p90 16384 p99 16384 max 16384 capped 374/423 noanswer 374 acc_uncapped 91.8%
+r3-control-hard  medium p50  7771 p90 16384 p99 16384 max 16384 capped  77/423 noanswer  77 acc_uncapped 59.0%
+r3-control-hard  low    p50  1837 p90  3345 p99  4579 max  5841 capped   0/423 noanswer   1 acc_uncapped 18.7%
+r3-control-hard  high   p50 16384 p90 16384 p99 16384 max 16384 capped 236/423 noanswer 236 acc_uncapped 85.0%
+r3-loop-x2-hard  medium p50  7683 p90 16384 p99 16384 max 16384 capped  72/423 noanswer  72 acc_uncapped 62.4%
+r3-loop-x2-hard  low    p50  1847 p90  3310 p99  4779 max  5638 capped   0/423 noanswer   0 acc_uncapped 24.1%
+r3-loop-x2-hard  high   p50 13515 p90 16384 p99 16384 max 16384 capped 176/423 noanswer 176 acc_uncapped 75.3%
+r3-loop-x3-hard  medium p50  7662 p90 16384 p99 16384 max 16384 capped  69/423 noanswer  69 acc_uncapped 59.0%
+r3-loop-x3-hard  low    p50  1863 p90  3374 p99  4806 max  5146 capped   0/423 noanswer   0 acc_uncapped 22.2%
+r3-loop-x3-hard  high   p50 13514 p90 16384 p99 16384 max 16384 capped 179/423 noanswer 179 acc_uncapped 79.5%

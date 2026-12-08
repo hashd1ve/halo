@@ -1,0 +1,24 @@
+run                          effort     acc reasoning    gen s/solved
+r3-control-lcb_execution     medium   99.4%       496    504    0.065
+r3-control-lcb_execution     low      97.0%       206    214    0.023
+r3-control-lcb_execution     high     98.9%       794    808    0.106
+r3-loop-x2-lcb_execution     medium   99.1%       498    506    0.070
+r3-loop-x2-lcb_execution     low      97.8%       208    216    0.031
+r3-loop-x2-lcb_execution     high     99.0%       714    724    0.122
+r3-loop-x3-lcb_execution     medium   99.0%       504    511    0.100
+r3-loop-x3-lcb_execution     low      97.6%       206    214    0.039
+r3-loop-x3-lcb_execution     high     99.1%       713    723    0.145
+release-lcb_execution        medium   99.3%       587    664    0.083
+release-lcb_execution        low      97.4%       195    317    0.031
+release-lcb_execution        high     99.5%      1396   1574    0.208
+
+paired vs r3-control-lcb_execution (per-task accuracy difference, 95% bootstrap CI)
+r3-loop-x2-lcb_execution     medium   -0.3%  [-0.9%, +0.3%]  n=479
+r3-loop-x2-lcb_execution     low      +0.8%  [-0.1%, +1.7%]  n=479
+r3-loop-x2-lcb_execution     high     +0.1%  [-0.4%, +0.7%]  n=479
+r3-loop-x3-lcb_execution     medium   -0.4%  [-1.0%, +0.1%]  n=479
+r3-loop-x3-lcb_execution     low      +0.6%  [-0.3%, +1.5%]  n=479
+r3-loop-x3-lcb_execution     high     +0.2%  [-0.3%, +0.8%]  n=479
+release-lcb_execution        medium   -0.1%  [-0.6%, +0.5%]  n=479
+release-lcb_execution        low      +0.4%  [-0.6%, +1.4%]  n=479
+release-lcb_execution        high     +0.6%  [+0.1%, +1.2%]  n=479

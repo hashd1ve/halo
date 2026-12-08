@@ -1,0 +1,24 @@
+[
+  {
+    "effort": "low",
+    "passes": 3,
+    "budget": null,
+    "seeds": 1,
+    "accuracy": 0.9,
+    "accuracy_stdev": 0.0,
+    "reasoning_tokens": 551.525,
+    "generated_tokens": 567.175,
+    "seconds_per_solved": 0.5154217857777783
+  },
+  {
+    "effort": "medium",
+    "passes": 3,
+    "budget": null,
+    "seeds": 1,
+    "accuracy": 1.0,
+    "accuracy_stdev": 0.0,
+    "reasoning_tokens": 1096.675,
+    "generated_tokens": 1112.3,
+    "seconds_per_solved": 0.9390666226500002
+  }
+]

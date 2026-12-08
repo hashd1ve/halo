@@ -1,0 +1,5 @@
+training programs with a trace: 5562 of ids 5562
+dev.jsonl          n=300 exact (code,call) 0; exact code 0; nearest-train Jaccard: median 0.20 p95 0.31 max 0.41; >=0.8: 0; >=0.9: 0
+test.jsonl         n=500 exact (code,call) 0; exact code 0; nearest-train Jaccard: median 0.21 p95 0.32 max 0.43; >=0.8: 0; >=0.9: 0
+hard.jsonl         n=141 exact (code,call) 0; exact code 0; nearest-train Jaccard: median 0.22 p95 0.30 max 0.37; >=0.8: 0; >=0.9: 0
+calib/calib.jsonl  n=90 exact (code,call) 0; exact code 0; nearest-train Jaccard: median 0.21 p95 0.32 max 0.38; >=0.8: 0; >=0.9: 0

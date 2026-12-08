@@ -1,0 +1,103 @@
+
+===== dev
+release  low    acc  54.2  gen tokens    999  capped  0.0%  tasks 300 seeds 3
+release  medium acc  85.0  gen tokens   3871  capped  3.2%  tasks 300 seeds 3
+release  high   acc  69.8  gen tokens   9542  capped 29.1%  tasks 300 seeds 3
+control  low    acc  65.6  gen tokens   1066  capped  0.0%  tasks 300 seeds 3
+control  medium acc  84.8  gen tokens   3313  capped  2.1%  tasks 300 seeds 3
+control  high   acc  84.3  gen tokens   5897  capped 10.4%  tasks 300 seeds 3
+loop x1  low    acc  64.9  gen tokens   1073  capped  0.0%  tasks 300 seeds 3
+loop x1  medium acc  84.1  gen tokens   3308  capped  2.1%  tasks 300 seeds 3
+loop x1  high   acc  85.7  gen tokens   6033  capped 10.4%  tasks 300 seeds 3
+loop x2  low    acc  65.1  gen tokens   1084  capped  0.0%  tasks 300 seeds 3
+loop x2  medium acc  85.8  gen tokens   3236  capped  2.0%  tasks 300 seeds 3
+loop x2  high   acc  87.3  gen tokens   5048  capped  7.3%  tasks 300 seeds 3
+loop x3  low    acc  66.1  gen tokens   1075  capped  0.0%  tasks 300 seeds 3
+loop x3  medium acc  87.2  gen tokens   3203  capped  1.9%  tasks 300 seeds 3
+loop x3  high   acc  88.2  gen tokens   5104  capped  6.8%  tasks 300 seeds 3
+release best setting: medium
+  best control (medium) - best release (medium):  -0.2 [ -3.0,  +2.6]
+     same effort low   : control - release +11.3 [ +7.7, +15.0]
+     same effort medium: control - release  -0.2 [ -3.0,  +2.6]
+     same effort high  : control - release +14.6 [+11.3, +18.2]
+  best loop x1 (high) - best release (medium):  +0.7 [ -1.9,  +3.2]
+     same effort low   : loop x1 - release +10.7 [ +7.1, +14.2]   | - control  -0.7 [ -3.9,  +2.6]
+     same effort medium: loop x1 - release  -0.9 [ -3.7,  +1.9]   | - control  -0.7 [ -3.1,  +1.7]
+     same effort high  : loop x1 - release +15.9 [+12.2, +19.9]   | - control  +1.3 [ -1.2,  +3.9]
+  best loop x2 (high) - best release (medium):  +2.3 [ +0.0,  +4.7]
+     same effort low   : loop x2 - release +10.9 [ +7.4, +14.2]   | - control  -0.4 [ -3.3,  +2.3]
+     same effort medium: loop x2 - release  +0.8 [ -1.9,  +3.3]   | - control  +1.0 [ -1.3,  +3.4]
+     same effort high  : loop x2 - release +17.6 [+13.8, +21.6]   | - control  +3.0 [ +0.7,  +5.3]
+  best loop x3 (high) - best release (medium):  +3.2 [ +0.8,  +5.8]
+     same effort low   : loop x3 - release +11.9 [ +8.3, +15.4]   | - control  +0.6 [ -2.7,  +3.8]
+     same effort medium: loop x3 - release  +2.2 [ -0.4,  +5.0]   | - control  +2.4 [ -0.2,  +5.1]
+     same effort high  : loop x3 - release +18.4 [+14.6, +22.4]   | - control  +3.9 [ +1.6,  +6.2]
+  best loop x1 (high) - best control (medium):  +0.9 [ -1.9,  +3.7]
+  best loop x2 (high) - best control (medium):  +2.6 [ +0.0,  +5.2]
+  best loop x3 (high) - best control (medium):  +3.4 [ +1.0,  +6.1]
+
+===== test
+release  low    acc  56.5  gen tokens   1067  capped  0.0%  tasks 500 seeds 3
+release  medium acc  82.3  gen tokens   4050  capped  4.3%  tasks 500 seeds 3
+release  high   acc  67.1  gen tokens   9640  capped 31.1%  tasks 500 seeds 3
+control  low    acc  62.3  gen tokens   1101  capped  0.0%  tasks 500 seeds 3
+control  medium acc  84.1  gen tokens   3547  capped  2.4%  tasks 500 seeds 3
+control  high   acc  84.5  gen tokens   6172  capped 11.4%  tasks 500 seeds 3
+loop x1  low    acc  61.5  gen tokens   1103  capped  0.0%  tasks 500 seeds 3
+loop x1  medium acc  83.4  gen tokens   3463  capped  2.1%  tasks 500 seeds 3
+loop x1  high   acc  83.0  gen tokens   6413  capped 13.1%  tasks 500 seeds 3
+loop x2  low    acc  65.2  gen tokens   1101  capped  0.0%  tasks 500 seeds 3
+loop x2  medium acc  84.3  gen tokens   3491  capped  2.5%  tasks 500 seeds 3
+loop x2  high   acc  86.9  gen tokens   5225  capped  8.0%  tasks 500 seeds 3
+loop x3  low    acc  64.8  gen tokens   1112  capped  0.0%  tasks 500 seeds 3
+loop x3  medium acc  85.7  gen tokens   3488  capped  2.7%  tasks 500 seeds 3
+loop x3  high   acc  85.9  gen tokens   5313  capped  8.4%  tasks 500 seeds 3
+release best setting: medium
+  best control (high) - best release (medium):  +2.1 [ -0.1,  +4.4]
+     same effort low   : control - release  +5.8 [ +3.3,  +8.4]
+     same effort medium: control - release  +1.8 [ -0.3,  +3.9]
+     same effort high  : control - release +17.3 [+14.5, +20.1]
+  best loop x1 (medium) - best release (medium):  +1.1 [ -1.1,  +3.2]
+     same effort low   : loop x1 - release  +4.9 [ +2.5,  +7.3]   | - control  -0.9 [ -3.3,  +1.5]
+     same effort medium: loop x1 - release  +1.1 [ -1.1,  +3.2]   | - control  -0.7 [ -2.7,  +1.3]
+     same effort high  : loop x1 - release +15.9 [+13.2, +18.5]   | - control  -1.5 [ -3.1,  +0.1]
+  best loop x2 (high) - best release (medium):  +4.5 [ +2.6,  +6.5]
+     same effort low   : loop x2 - release  +8.7 [ +6.3, +11.2]   | - control  +2.9 [ +0.4,  +5.3]
+     same effort medium: loop x2 - release  +2.0 [ -0.1,  +4.0]   | - control  +0.2 [ -1.7,  +2.2]
+     same effort high  : loop x2 - release +19.7 [+16.8, +22.6]   | - control  +2.4 [ +0.7,  +4.2]
+  best loop x3 (high) - best release (medium):  +3.6 [ +1.6,  +5.7]
+     same effort low   : loop x3 - release  +8.3 [ +5.8, +10.8]   | - control  +2.5 [ +0.2,  +4.8]
+     same effort medium: loop x3 - release  +3.4 [ +1.3,  +5.5]   | - control  +1.6 [ -0.4,  +3.6]
+     same effort high  : loop x3 - release +18.8 [+15.9, +21.8]   | - control  +1.5 [ -0.2,  +3.3]
+  best loop x1 (medium) - best control (high):  -1.1 [ -3.3,  +1.2]
+  best loop x2 (high) - best control (high):  +2.4 [ +0.7,  +4.2]
+  best loop x3 (high) - best control (high):  +1.5 [ -0.2,  +3.3]
+
+===== hard
+release  low    acc  16.3  gen tokens   1570  capped  0.0%  tasks 141 seeds 3
+release  medium acc  43.7  gen tokens  10538  capped 25.8%  tasks 141 seeds 3
+release  high   acc  10.6  gen tokens  15834  capped 88.4%  tasks 141 seeds 3
+control  low    acc  18.7  gen tokens   1891  capped  0.0%  tasks 141 seeds 3
+control  medium acc  48.2  gen tokens   8990  capped 18.2%  tasks 141 seeds 3
+control  high   acc  37.6  gen tokens  13654  capped 55.8%  tasks 141 seeds 3
+loop x2  low    acc  24.1  gen tokens   1905  capped  0.0%  tasks 141 seeds 3
+loop x2  medium acc  51.8  gen tokens   9052  capped 17.0%  tasks 141 seeds 3
+loop x2  high   acc  44.0  gen tokens  12211  capped 41.6%  tasks 141 seeds 3
+loop x3  low    acc  22.2  gen tokens   1943  capped  0.0%  tasks 141 seeds 3
+loop x3  medium acc  49.4  gen tokens   8958  capped 16.3%  tasks 141 seeds 3
+loop x3  high   acc  45.9  gen tokens  12254  capped 42.3%  tasks 141 seeds 3
+release best setting: medium
+  best control (medium) - best release (medium):  +4.5 [ -0.2,  +9.2]
+     same effort low   : control - release  +2.4 [ -1.4,  +6.4]
+     same effort medium: control - release  +4.5 [ -0.2,  +9.2]
+     same effort high  : control - release +27.0 [+21.3, +32.6]
+  best loop x2 (medium) - best release (medium):  +8.0 [ +2.8, +13.2]
+     same effort low   : loop x2 - release  +7.8 [ +3.8, +12.1]   | - control  +5.4 [ +1.9,  +9.0]
+     same effort medium: loop x2 - release  +8.0 [ +2.8, +13.2]   | - control  +3.5 [ -0.7,  +8.0]
+     same effort high  : loop x2 - release +33.3 [+27.2, +39.5]   | - control  +6.4 [ +1.7, +10.9]
+  best loop x3 (medium) - best release (medium):  +5.7 [ +0.5, +10.9]
+     same effort low   : loop x3 - release  +5.9 [ +1.7,  +9.9]   | - control  +3.5 [ +0.0,  +6.9]
+     same effort medium: loop x3 - release  +5.7 [ +0.5, +10.9]   | - control  +1.2 [ -3.3,  +5.9]
+     same effort high  : loop x3 - release +35.2 [+28.8, +41.6]   | - control  +8.3 [ +4.3, +12.3]
+  best loop x2 (medium) - best control (medium):  +3.5 [ -0.7,  +8.0]
+  best loop x3 (medium) - best control (medium):  +1.2 [ -3.3,  +5.9]

@@ -1,0 +1,32 @@
+== release.jsonl
+  low    n=900 correct 488 (54.2%); wrong: wrong value 386 (42.9%); wrong: unparsable literal 10 (1.1%);   ...of which contains true answer 2 (0.2%); wrong: no ANSWER line 16 (1.8%);   ...of which answer text present 1 (0.1%)
+  medium n=900 correct 765 (85.0%); wrong: wrong value 105 (11.7%); wrong: capped at 16k 29 (3.2%); wrong: unparsable literal 1 (0.1%)
+  high   n=900 correct 628 (69.8%); wrong: capped at 16k 262 (29.1%); wrong: wrong value 10 (1.1%)
+== r3-control.jsonl
+  low    n=900 correct 590 (65.6%); wrong: wrong value 302 (33.6%); wrong: unparsable literal 8 (0.9%)
+  medium n=900 correct 763 (84.8%); wrong: wrong value 115 (12.8%); wrong: capped at 16k 19 (2.1%); wrong: unparsable literal 3 (0.3%)
+  high   n=900 correct 759 (84.3%); wrong: capped at 16k 94 (10.4%); wrong: wrong value 47 (5.2%)
+== r3-loop-x2.jsonl
+  low    n=900 correct 586 (65.1%); wrong: wrong value 307 (34.1%); wrong: unparsable literal 7 (0.8%);   ...of which contains true answer 1 (0.1%)
+  medium n=900 correct 772 (85.8%); wrong: wrong value 107 (11.9%); wrong: capped at 16k 18 (2.0%); wrong: unparsable literal 3 (0.3%);   ...of which contains true answer 2 (0.2%)
+  high   n=900 correct 786 (87.3%); wrong: wrong value 48 (5.3%); wrong: capped at 16k 66 (7.3%)
+== r3-loop-x3.jsonl
+  low    n=900 correct 595 (66.1%); wrong: wrong value 298 (33.1%); wrong: unparsable literal 7 (0.8%);   ...of which contains true answer 1 (0.1%)
+  medium n=900 correct 785 (87.2%); wrong: wrong value 95 (10.6%); wrong: capped at 16k 17 (1.9%); wrong: unparsable literal 3 (0.3%);   ...of which contains true answer 1 (0.1%)
+  high   n=900 correct 794 (88.2%); wrong: wrong value 45 (5.0%); wrong: capped at 16k 61 (6.8%)
+== release-test.jsonl
+  low    n=1500 correct 848 (56.5%); wrong: wrong value 618 (41.2%); wrong: no ANSWER line 15 (1.0%);   ...of which answer text present 1 (0.1%); wrong: unparsable literal 19 (1.3%)
+  medium n=1500 correct 1235 (82.3%); wrong: wrong value 193 (12.9%); wrong: no ANSWER line 7 (0.5%);   ...of which answer text present 4 (0.3%); wrong: capped at 16k 65 (4.3%)
+  high   n=1500 correct 1007 (67.1%); wrong: capped at 16k 467 (31.1%); wrong: wrong value 24 (1.6%); wrong: no ANSWER line 2 (0.1%);   ...of which answer text present 2 (0.1%)
+== r3-control-test.jsonl
+  low    n=1500 correct 935 (62.3%); wrong: wrong value 563 (37.5%); wrong: unparsable literal 2 (0.1%)
+  medium n=1500 correct 1262 (84.1%); wrong: wrong value 200 (13.3%); wrong: unparsable literal 2 (0.1%); wrong: capped at 16k 36 (2.4%)
+  high   n=1500 correct 1267 (84.5%); wrong: wrong value 62 (4.1%); wrong: capped at 16k 171 (11.4%)
+== r3-loop-x2-test.jsonl
+  low    n=1500 correct 978 (65.2%); wrong: wrong value 515 (34.3%); wrong: unparsable literal 7 (0.5%);   ...of which contains true answer 1 (0.1%)
+  medium n=1500 correct 1265 (84.3%); wrong: wrong value 197 (13.1%); wrong: capped at 16k 38 (2.5%)
+  high   n=1500 correct 1303 (86.9%); wrong: wrong value 77 (5.1%); wrong: capped at 16k 120 (8.0%)
+== r3-loop-x3-test.jsonl
+  low    n=1500 correct 972 (64.8%); wrong: wrong value 523 (34.9%); wrong: empty final 1 (0.1%); wrong: unparsable literal 4 (0.3%)
+  medium n=1500 correct 1286 (85.7%); wrong: wrong value 171 (11.4%); wrong: capped at 16k 41 (2.7%); wrong: unparsable literal 2 (0.1%);   ...of which contains true answer 1 (0.1%)
+  high   n=1500 correct 1289 (85.9%); wrong: wrong value 83 (5.5%); wrong: capped at 16k 126 (8.4%); wrong: empty final 1 (0.1%); wrong: unparsable literal 1 (0.1%)

@@ -1,0 +1,85 @@
+# dev: settings are chosen here
+#   release  low 54.22  medium 85.00  high 69.78
+#   control  low 65.56  medium 84.78  high 84.33
+#   loop x1  low 64.89  medium 84.11  high 85.67
+#   loop x2  low 65.11  medium 85.78  high 87.33
+#   loop x3  low 66.11  medium 87.22  high 88.22
+# headline dev: loop x3 high 88.22 - release medium 85.00 = +3.22 [+0.78, +5.78]  n=300
+#   control medium 84.78 - release medium = -0.22 [-3.00, +2.56]
+#   loop x3 high - control medium = +3.44 [+1.00, +6.11]
+#   loop x2 high 87.33 - release medium = +2.33 [+0.00, +4.67]
+# headline test: loop x3 high 85.93 - release medium 82.33 = +3.60 [+1.60, +5.73]  n=500
+#   control medium 84.13 - release medium = +1.80 [-0.33, +3.93]
+#   loop x3 high - control medium = +1.80 [-0.20, +3.80]
+#   loop x2 high 86.87 - release medium = +4.53 [+2.60, +6.53]
+# headline hard: loop x3 high 45.86 - release medium 43.74 = +2.13 [-3.31, +7.33]  n=141
+#   control medium 48.23 - release medium = +4.49 [-0.24, +9.22]
+#   loop x3 high - control medium = -2.36 [-6.86, +2.13]
+#   loop x2 high 43.97 - release medium = +0.24 [-4.73, +4.96]
+# generation minutes (seeds, efforts):
+#   dev   release    30.3 min over 3 seeds, efforts ['high', 'low', 'medium']
+#   dev   control    24.9 min over 3 seeds, efforts ['high', 'low', 'medium']
+#   dev   loop x1    24.8 min over 3 seeds, efforts ['high', 'low', 'medium']
+#   dev   loop x2    31.1 min over 3 seeds, efforts ['high', 'low', 'medium']
+#   dev   loop x3    37.6 min over 3 seeds, efforts ['high', 'low', 'medium']
+#   test  release    44.5 min over 3 seeds, efforts ['high', 'low', 'medium']
+#   test  control    34.2 min over 3 seeds, efforts ['high', 'low', 'medium']
+#   test  loop x1    33.2 min over 3 seeds, efforts ['high', 'low', 'medium']
+#   test  loop x2    41.1 min over 3 seeds, efforts ['high', 'low', 'medium']
+#   test  loop x3    52.9 min over 3 seeds, efforts ['high', 'low', 'medium']
+#   hard  release    29.7 min over 3 seeds, efforts ['high', 'low', 'medium']
+#   hard  control    27.7 min over 3 seeds, efforts ['high', 'low', 'medium']
+#   hard  loop x2    36.6 min over 3 seeds, efforts ['high', 'low', 'medium']
+#   hard  loop x3    45.9 min over 3 seeds, efforts ['high', 'low', 'medium']
+  points:
+    - {label: "dev, effort low, plain LoRA, no loop: accuracy %", baseline: 54.22, value: 65.56}
+    - {label: "dev, effort medium, plain LoRA, no loop: accuracy %", baseline: 85.00, value: 84.78}
+    - {label: "dev, effort high, plain LoRA, no loop: accuracy %", baseline: 69.78, value: 84.33}
+    - {label: "dev, effort low, looped adapter at 1 pass: accuracy %", baseline: 54.22, value: 64.89}
+    - {label: "dev, effort medium, looped adapter at 1 pass: accuracy %", baseline: 85.00, value: 84.11}
+    - {label: "dev, effort high, looped adapter at 1 pass: accuracy %", baseline: 69.78, value: 85.67}
+    - {label: "dev, effort low, looped adapter at 2 passes: accuracy %", baseline: 54.22, value: 65.11}
+    - {label: "dev, effort medium, looped adapter at 2 passes: accuracy %", baseline: 85.00, value: 85.78}
+    - {label: "dev, effort high, looped adapter at 2 passes: accuracy %", baseline: 69.78, value: 87.33}
+    - {label: "dev, effort low, looped adapter at 3 passes: accuracy %", baseline: 54.22, value: 66.11}
+    - {label: "dev, effort medium, looped adapter at 3 passes: accuracy %", baseline: 85.00, value: 87.22}
+    - {label: "dev, effort high, looped adapter at 3 passes: accuracy %", baseline: 69.78, value: 88.22}
+    - {label: "test, effort low, plain LoRA, no loop: accuracy %", baseline: 56.53, value: 62.33}
+    - {label: "test, effort medium, plain LoRA, no loop: accuracy %", baseline: 82.33, value: 84.13}
+    - {label: "test, effort high, plain LoRA, no loop: accuracy %", baseline: 67.13, value: 84.47}
+    - {label: "test, effort low, looped adapter at 1 pass: accuracy %", baseline: 56.53, value: 61.47}
+    - {label: "test, effort medium, looped adapter at 1 pass: accuracy %", baseline: 82.33, value: 83.40}
+    - {label: "test, effort high, looped adapter at 1 pass: accuracy %", baseline: 67.13, value: 83.00}
+    - {label: "test, effort low, looped adapter at 2 passes: accuracy %", baseline: 56.53, value: 65.20}
+    - {label: "test, effort medium, looped adapter at 2 passes: accuracy %", baseline: 82.33, value: 84.33}
+    - {label: "test, effort high, looped adapter at 2 passes: accuracy %", baseline: 67.13, value: 86.87}
+    - {label: "test, effort low, looped adapter at 3 passes: accuracy %", baseline: 56.53, value: 64.80}
+    - {label: "test, effort medium, looped adapter at 3 passes: accuracy %", baseline: 82.33, value: 85.73}
+    - {label: "test, effort high, looped adapter at 3 passes: accuracy %", baseline: 67.13, value: 85.93}
+    - {label: "hard, effort low, plain LoRA, no loop: accuracy %", baseline: 16.31, value: 18.68}
+    - {label: "hard, effort medium, plain LoRA, no loop: accuracy %", baseline: 43.74, value: 48.23}
+    - {label: "hard, effort high, plain LoRA, no loop: accuracy %", baseline: 10.64, value: 37.59}
+    - {label: "hard, effort low, looped adapter at 2 passes: accuracy %", baseline: 16.31, value: 24.11}
+    - {label: "hard, effort medium, looped adapter at 2 passes: accuracy %", baseline: 43.74, value: 51.77}
+    - {label: "hard, effort high, looped adapter at 2 passes: accuracy %", baseline: 10.64, value: 43.97}
+    - {label: "hard, effort low, looped adapter at 3 passes: accuracy %", baseline: 16.31, value: 22.22}
+    - {label: "hard, effort medium, looped adapter at 3 passes: accuracy %", baseline: 43.74, value: 49.41}
+    - {label: "hard, effort high, looped adapter at 3 passes: accuracy %", baseline: 10.64, value: 45.86}
+    - {label: "dev, effort low, plain LoRA, no loop: generated tokens per reply", baseline: 999, value: 1066}
+    - {label: "dev, effort medium, plain LoRA, no loop: generated tokens per reply", baseline: 3871, value: 3313}
+    - {label: "dev, effort high, plain LoRA, no loop: generated tokens per reply", baseline: 9542, value: 5897}
+    - {label: "dev, effort low, looped adapter at 3 passes: generated tokens per reply", baseline: 999, value: 1075}
+    - {label: "dev, effort medium, looped adapter at 3 passes: generated tokens per reply", baseline: 3871, value: 3203}
+    - {label: "dev, effort high, looped adapter at 3 passes: generated tokens per reply", baseline: 9542, value: 5104}
+    - {label: "test, effort low, plain LoRA, no loop: generated tokens per reply", baseline: 1067, value: 1101}
+    - {label: "test, effort medium, plain LoRA, no loop: generated tokens per reply", baseline: 4050, value: 3547}
+    - {label: "test, effort high, plain LoRA, no loop: generated tokens per reply", baseline: 9640, value: 6172}
+    - {label: "test, effort low, looped adapter at 3 passes: generated tokens per reply", baseline: 1067, value: 1112}
+    - {label: "test, effort medium, looped adapter at 3 passes: generated tokens per reply", baseline: 4050, value: 3488}
+    - {label: "test, effort high, looped adapter at 3 passes: generated tokens per reply", baseline: 9640, value: 5313}
+    - {label: "hard, effort low, plain LoRA, no loop: generated tokens per reply", baseline: 1570, value: 1891}
+    - {label: "hard, effort medium, plain LoRA, no loop: generated tokens per reply", baseline: 10538, value: 8990}
+    - {label: "hard, effort high, plain LoRA, no loop: generated tokens per reply", baseline: 15834, value: 13654}
+    - {label: "hard, effort low, looped adapter at 3 passes: generated tokens per reply", baseline: 1570, value: 1943}
+    - {label: "hard, effort medium, looped adapter at 3 passes: generated tokens per reply", baseline: 10538, value: 8958}
+    - {label: "hard, effort high, looped adapter at 3 passes: generated tokens per reply", baseline: 15834, value: 12254}

@@ -1,0 +1,54 @@
+run                          effort     acc reasoning    gen s/solved
+r3-control-cruxeval          medium   96.1%       479    492    0.106
+r3-control-cruxeval          low      91.4%       170    183    0.024
+r3-control-cruxeval          high     96.6%       783    800    0.160
+r3-loop-x1-cruxeval          medium   96.7%       480    493    0.093
+r3-loop-x1-cruxeval          low      90.6%       169    182    0.027
+r3-loop-x1-cruxeval          high     97.1%       833    852    0.179
+r3-loop-x2-cruxeval          medium   96.5%       477    490    0.135
+r3-loop-x2-cruxeval          low      91.3%       174    187    0.040
+r3-loop-x2-cruxeval          high     96.3%       690    704    0.209
+r3-loop-x3-cruxeval          medium   96.2%       490    503    0.171
+r3-loop-x3-cruxeval          low      91.8%       180    193    0.046
+r3-loop-x3-cruxeval          high     97.2%       697    712    0.232
+release-cruxeval             medium   96.6%       588    658    0.130
+release-cruxeval             low      90.4%       174    268    0.044
+release-cruxeval             high     96.8%      1621   1749    0.273
+
+paired vs r3-control-cruxeval (per-task accuracy difference, 95% bootstrap CI)
+r3-loop-x1-cruxeval          medium   +0.6%  [-0.2%, +1.6%]  n=800
+r3-loop-x1-cruxeval          low      -0.8%  [-2.2%, +0.7%]  n=800
+r3-loop-x1-cruxeval          high     +0.5%  [-0.6%, +1.6%]  n=800
+r3-loop-x2-cruxeval          medium   +0.4%  [-0.4%, +1.4%]  n=800
+r3-loop-x2-cruxeval          low      -0.1%  [-1.6%, +1.3%]  n=800
+r3-loop-x2-cruxeval          high     -0.3%  [-1.2%, +0.6%]  n=800
+r3-loop-x3-cruxeval          medium   +0.1%  [-0.7%, +0.9%]  n=800
+r3-loop-x3-cruxeval          low      +0.4%  [-1.1%, +1.9%]  n=800
+r3-loop-x3-cruxeval          high     +0.6%  [-0.2%, +1.6%]  n=800
+release-cruxeval             medium   +0.5%  [-0.6%, +1.6%]  n=800
+release-cruxeval             low      -1.1%  [-2.6%, +0.5%]  n=800
+release-cruxeval             high     +0.2%  [-0.8%, +1.1%]  n=800
+
+paired vs release-cruxeval (per-task accuracy difference, 95% bootstrap CI)
+r3-control-cruxeval          medium   -0.5%  [-1.6%, +0.6%]  n=800
+r3-control-cruxeval          low      +1.1%  [-0.5%, +2.6%]  n=800
+r3-control-cruxeval          high     -0.2%  [-1.1%, +0.8%]  n=800
+r3-loop-x2-cruxeval          medium   -0.1%  [-1.1%, +1.0%]  n=800
+r3-loop-x2-cruxeval          low      +0.9%  [-0.5%, +2.4%]  n=800
+r3-loop-x2-cruxeval          high     -0.5%  [-1.5%, +0.5%]  n=800
+r3-loop-x3-cruxeval          medium   -0.4%  [-1.5%, +0.8%]  n=800
+r3-loop-x3-cruxeval          low      +1.4%  [-0.1%, +2.9%]  n=800
+r3-loop-x3-cruxeval          high     +0.4%  [-0.6%, +1.4%]  n=800
+
+release-cruxeval medium p50   415 p90  1243 p99  4079 max 16384 capped   1/1600 noanswer   7 acc_uncapped 96.6%
+release-cruxeval low    p50   203 p90   472 p99  1194 max  5261 capped   0/1600 noanswer  14 acc_uncapped 90.4%
+release-cruxeval high   p50   978 p90  3551 p99 15025 max 16384 capped  12/1600 noanswer  14 acc_uncapped 97.5%
+r3-control-cruxeval medium p50   304 p90   947 p99  3220 max 16384 capped   1/1600 noanswer   1 acc_uncapped 96.1%
+r3-control-cruxeval low    p50   121 p90   361 p99  1148 max  2196 capped   0/1600 noanswer   0 acc_uncapped 91.4%
+r3-control-cruxeval high   p50   437 p90  1634 p99  6183 max 16384 capped   3/1600 noanswer   3 acc_uncapped 96.8%
+r3-loop-x2-cruxeval medium p50   310 p90   910 p99  3515 max 11427 capped   0/1600 noanswer   0 acc_uncapped 96.5%
+r3-loop-x2-cruxeval low    p50   122 p90   368 p99  1115 max  3441 capped   0/1600 noanswer   0 acc_uncapped 91.3%
+r3-loop-x2-cruxeval high   p50   399 p90  1335 p99  5129 max 16384 capped   5/1600 noanswer   5 acc_uncapped 96.6%
+r3-loop-x3-cruxeval medium p50   307 p90   961 p99  3237 max 12535 capped   0/1600 noanswer   1 acc_uncapped 96.2%
+r3-loop-x3-cruxeval low    p50   122 p90   382 p99  1370 max  2241 capped   0/1600 noanswer   0 acc_uncapped 91.8%
+r3-loop-x3-cruxeval high   p50   402 p90  1440 p99  5461 max 16384 capped   1/1600 noanswer   1 acc_uncapped 97.3%

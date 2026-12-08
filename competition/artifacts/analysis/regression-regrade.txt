@@ -1,0 +1,12 @@
+release     mmlu_pro tolerant accuracy  73.6%  n=500
+release     aime25   tolerant accuracy  65.8%  n=120
+r3-loop-x1  mmlu_pro tolerant accuracy  73.6%  n=500
+r3-loop-x1  aime25   tolerant accuracy  60.8%  n=120
+r3-loop-x3  mmlu_pro tolerant accuracy  71.2%  n=500
+r3-loop-x3  aime25   tolerant accuracy  65.0%  n=120
+mmlu_pro r3-loop-x1  - release      +0.0% [-3.2%, +3.2%] n=500
+mmlu_pro r3-loop-x3  - release      -2.4% [-5.6%, +0.8%] n=500
+mmlu_pro r3-loop-x3  - r3-loop-x1   -2.4% [-5.4%, +0.4%] n=500
+aime25   r3-loop-x1  - release      -5.0% [-11.7%, +1.7%] n=30
+aime25   r3-loop-x3  - release      -0.8% [-8.3%, +6.7%] n=30
+aime25   r3-loop-x3  - r3-loop-x1   +4.2% [-2.5%, +10.8%] n=30

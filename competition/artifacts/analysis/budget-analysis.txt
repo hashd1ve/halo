@@ -1,0 +1,126 @@
+split dev  (lat = s/solved at batch 1; thr = GPU-ms/solved at batch 256)
+model    budget    acc  tokens    lat    thr
+control     512  14.8%     595  12.09  248.5
+control    1024  29.6%    1041  10.58  217.5
+control    2048  56.2%    1669   8.91  183.3
+control    4096  73.4%    2405   9.84  202.2
+control    8192  83.1%    2966  10.72  220.4
+control   16384  84.8%    3313  11.74  241.3
+loop-x2     512  14.0%     548  16.23  323.9
+loop-x2    1024  29.7%     995  13.92  277.7
+loop-x2    2048  57.3%    1654  11.97  238.8
+loop-x2    4096  76.1%    2369  12.92  257.7
+loop-x2    8192  83.9%    2892  14.31  285.4
+loop-x2   16384  85.8%    3236  15.66  312.3
+loop-x3     512  13.3%     547  21.70  422.7
+loop-x3    1024  29.4%    1004  18.02  351.0
+loop-x3    2048  57.3%    1657  15.27  297.5
+loop-x3    4096  76.4%    2372  16.40  319.5
+loop-x3    8192  85.6%    2899  17.91  348.9
+loop-x3   16384  87.2%    3203  19.41  378.1
+
+same budget, loop - control (paired over tasks, 95% bootstrap CI)
+loop-x2     512  -0.8 [ -2.3,  +0.9]
+loop-x2    1024  +0.1 [ -2.0,  +2.1]
+loop-x2    2048  +1.1 [ -1.1,  +3.4]
+loop-x2    4096  +2.7 [ -0.1,  +5.4]
+loop-x2    8192  +0.8 [ -1.7,  +3.2]
+loop-x2   16384  +1.0 [ -1.3,  +3.3]
+loop-x3     512  -1.4 [ -3.1,  +0.2]
+loop-x3    1024  -0.1 [ -1.8,  +1.4]
+loop-x3    2048  +1.1 [ -1.1,  +3.4]
+loop-x3    4096  +3.0 [ +0.4,  +5.7]
+loop-x3    8192  +2.4 [ -0.2,  +5.1]
+loop-x3   16384  +2.4 [ -0.1,  +5.1]
+
+lat: loop points vs control points that take at least as much time (accuracy diff, paired CI)
+loop-x2     512: no control point is as slow
+loop-x2    1024: no control point is as slow
+loop-x2    2048 (12) vs control    512 (12.1): +42.6 [+38.0, +47.4] loop better
+loop-x2    4096: no control point is as slow
+loop-x2    8192: no control point is as slow
+loop-x2   16384: no control point is as slow
+loop-x3     512: no control point is as slow
+loop-x3    1024: no control point is as slow
+loop-x3    2048: no control point is as slow
+loop-x3    4096: no control point is as slow
+loop-x3    8192: no control point is as slow
+loop-x3   16384: no control point is as slow
+
+thr: loop points vs control points that take at least as much time (accuracy diff, paired CI)
+loop-x2     512: no control point is as slow
+loop-x2    1024: no control point is as slow
+loop-x2    2048 (0.239) vs control  16384 (0.241): -27.4 [-32.1, -23.0] control better
+loop-x2    4096: no control point is as slow
+loop-x2    8192: no control point is as slow
+loop-x2   16384: no control point is as slow
+loop-x3     512: no control point is as slow
+loop-x3    1024: no control point is as slow
+loop-x3    2048: no control point is as slow
+loop-x3    4096: no control point is as slow
+loop-x3    8192: no control point is as slow
+loop-x3   16384: no control point is as slow
+
+split hard  (lat = s/solved at batch 1; thr = GPU-ms/solved at batch 256)
+model    budget    acc  tokens    lat    thr
+control     512   1.7%     621 112.69 2316.6
+control    1024   3.3%    1133 102.85 2114.4
+control    2048   5.0%    2119 128.21 2635.7
+control    4096  22.5%    4004  53.55 1100.8
+control    8192  41.6%    6606  47.69  980.4
+control   16384  51.8%    9097  52.78 1085.0
+loop-x2     512   1.7%     563 141.13 2815.7
+loop-x2    1024   3.8%    1084 118.98 2373.6
+loop-x2    2048   5.7%    2088 152.70 3046.4
+loop-x2    4096  18.9%    3993  87.62 1748.0
+loop-x2    8192  42.3%    6651  65.23 1301.3
+loop-x2   16384  51.8%    9052  72.56 1447.5
+loop-x3     512   1.9%     565 158.02 3077.8
+loop-x3    1024   3.8%    1082 151.20 2944.9
+loop-x3    2048   5.0%    2088 222.35 4330.8
+loop-x3    4096  20.8%    3990 101.40 1975.1
+loop-x3    8192  40.2%    6608  86.92 1693.0
+loop-x3   16384  49.4%    8958  95.84 1866.8
+
+same budget, loop - control (paired over tasks, 95% bootstrap CI)
+loop-x2     512  +0.0 [ -0.9,  +0.9]
+loop-x2    1024  +0.5 [ -0.7,  +1.7]
+loop-x2    2048  +0.7 [ -0.7,  +2.1]
+loop-x2    4096  -3.5 [ -7.3,  +0.5]
+loop-x2    8192  +0.7 [ -3.8,  +5.4]
+loop-x2   16384  -0.0 [ -4.7,  +5.2]
+loop-x3     512  +0.2 [ -0.9,  +1.4]
+loop-x3    1024  +0.5 [ -0.7,  +1.7]
+loop-x3    2048  -0.0 [ -1.4,  +1.7]
+loop-x3    4096  -1.7 [ -5.2,  +1.9]
+loop-x3    8192  -1.4 [ -6.6,  +3.8]
+loop-x3   16384  -2.4 [ -7.1,  +2.4]
+
+lat: loop points vs control points that take at least as much time (accuracy diff, paired CI)
+loop-x2     512: no control point is as slow
+loop-x2    1024 (119) vs control   2048 (128):  -1.2 [ -4.0,  +1.4] tie
+loop-x2    2048: no control point is as slow
+loop-x2    4096 (87.6) vs control   2048 (128): +13.9 [ +9.7, +18.4] loop better
+loop-x2    8192 (65.2) vs control   2048 (128): +37.4 [+30.5, +43.7] loop better
+loop-x2   16384 (72.6) vs control   2048 (128): +46.8 [+40.2, +53.2] loop better
+loop-x3     512: no control point is as slow
+loop-x3    1024: no control point is as slow
+loop-x3    2048: no control point is as slow
+loop-x3    4096 (101) vs control   2048 (128): +15.8 [+11.1, +20.6] loop better
+loop-x3    8192 (86.9) vs control   2048 (128): +35.2 [+28.6, +41.6] loop better
+loop-x3   16384 (95.8) vs control   2048 (128): +44.4 [+37.6, +50.8] loop better
+
+thr: loop points vs control points that take at least as much time (accuracy diff, paired CI)
+loop-x2     512: no control point is as slow
+loop-x2    1024 (2.37) vs control   2048 (2.64):  -1.2 [ -4.0,  +1.4] tie
+loop-x2    2048: no control point is as slow
+loop-x2    4096 (1.75) vs control   2048 (2.64): +13.9 [ +9.7, +18.4] loop better
+loop-x2    8192 (1.3) vs control   2048 (2.64): +37.4 [+30.5, +43.7] loop better
+loop-x2   16384 (1.45) vs control   2048 (2.64): +46.8 [+40.2, +53.2] loop better
+loop-x3     512: no control point is as slow
+loop-x3    1024: no control point is as slow
+loop-x3    2048: no control point is as slow
+loop-x3    4096 (1.98) vs control   2048 (2.64): +15.8 [+11.1, +20.6] loop better
+loop-x3    8192 (1.69) vs control   2048 (2.64): +35.2 [+28.6, +41.6] loop better
+loop-x3   16384 (1.87) vs control   2048 (2.64): +44.4 [+37.6, +50.8] loop better
+

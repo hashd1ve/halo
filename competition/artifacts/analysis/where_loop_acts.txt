@@ -1,0 +1,27 @@
+positions 119874; mean TV(x1,x3) 0.0210; positions with TV>0.2: 0.667% holding 8.1% of all TV
+token kind       share  argmax differs  mean TV  logp gain x3-x1 x1 entropy
+word             36.5%           3.93%   0.0339          +0.0114      0.608
+punct/symbol     33.9%           1.90%   0.0187          +0.0045      0.330
+number           18.3%           0.41%   0.0039          +0.0008      0.052
+whitespace        6.7%           1.18%   0.0125          +0.0024      0.201
+string literal    4.3%           1.66%   0.0174          +0.0034      0.275
+special           0.3%           0.30%   0.0057          +0.0043      0.055
+
+largest x3 gains on the sampled token (context ... [token]):
+  +9.23  ...oor division of negative? n never negative after ints; after[ it]
+  +8.85  ... vowels.\n\nNow next loop: for x in nums: ...[ loop]
+  +8.77  ... among out observed so far (since n starts 0).[ We]
+  +8.77  ...'b':2\n'g':2\n'i':2\n\n[Acc]
+  +8.67  ... string = "hfedcccaBA". Double-check:[ yes]
+  +8.61  ...haaaBBA achda"? Actually need correct capitalization:[ positions]
+  +8.44  ... - 3584) = 42992. (left[ non]
+  +8.37  ... gives same string "AAdffggij". (Sorted[ alphabet]
+  +8.32  ...: for x in nums: iterate over the original list ([copy]
+  +8.27  .... So acc unchanged (still 2). (Note,[ originally]
+  +8.27  ... x in nums:\n\nWe need to evaluate step by step.\n\n[Note]
+  +8.17  ... removal.\n- Three 6s removed.\n- 4[ unchanged]
+reply quintile 1: mean TV 0.0237, gain +0.0058
+reply quintile 2: mean TV 0.0201, gain +0.0062
+reply quintile 3: mean TV 0.0187, gain +0.0062
+reply quintile 4: mean TV 0.0210, gain +0.0070
+reply quintile 5: mean TV 0.0217, gain +0.0054

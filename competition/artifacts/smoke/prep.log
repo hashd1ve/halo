@@ -1,0 +1,35 @@
+Tue Dec  8 18:06:16 UTC 2026
+Warning: You are sending unauthenticated requests to the HF Hub. Please set a HF_TOKEN to enable higher rate limits and faster downloads.
+downloaded in 111 s: /__modal/volumes/vo-0DyHwUX126oUMLC6dVBTTx/hf-cache/hub/models--unsloth--gpt-oss-20b-BF16/snapshots/5a6fe4c0c1a86147cb9dc1bb99486e61d12a3c9e
+total 10
+drwxr-xr-x 1 root root 449 Dec  8 18:08 .
+drwxr-xr-x 1 root root  40 Dec  8 18:06 ..
+lrwxrwxrwx 1 root root  52 Dec  8 18:06 .gitattributes -> ../../blobs/52373fe24473b1aa44333d318f578ae6bf04b49b
+lrwxrwxrwx 1 root root  52 Dec  8 18:06 README.md -> ../../blobs/9ee0be33dbfee403fae07f36c2a80154beba4b24
+lrwxrwxrwx 1 root root  52 Dec  8 18:06 chat_template.jinja -> ../../blobs/9d86030e7840cbc0d3226ff782f61e6144ec29f2
+lrwxrwxrwx 1 root root  52 Dec  8 18:06 config.json -> ../../blobs/8bf62b1e5d4deb131167c7079f32a2ae9d146b1d
+lrwxrwxrwx 1 root root  52 Dec  8 18:06 generation_config.json -> ../../blobs/cb3a3ecd4d3256e18ae5d9dc890eeff69c86e636
+lrwxrwxrwx 1 root root  76 Dec  8 18:07 model-00001-of-00009.safetensors -> ../../blobs/dc729189133161b61e287dd7bdec06afc2b7f77ed1820ca53eda0553fa742230
+lrwxrwxrwx 1 root root  76 Dec  8 18:06 model-00002-of-00009.safetensors -> ../../blobs/a4708b3da84cd7d559f5cd2eb9d0d13466ae1ccd90fdee8295d9ec3d8748582c
+lrwxrwxrwx 1 root root  76 Dec  8 18:08 model-00003-of-00009.safetensors -> ../../blobs/96031fa4efe1e880b2f17ac4352c3a2d251129d8140d122b9e8649a2d45c51d2
+lrwxrwxrwx 1 root root  76 Dec  8 18:08 model-00004-of-00009.safetensors -> ../../blobs/46e221c089ddcbacd6f4495a2dfccea2206cb8b21795ea868415125e9fb8139e
+lrwxrwxrwx 1 root root  76 Dec  8 18:07 model-00005-of-00009.safetensors -> ../../blobs/f223ae981c1c8f4925334b8e0954ce78a613b0602d3eba28ea73f0146c9d73f3
+lrwxrwxrwx 1 root root  76 Dec  8 18:07 model-00006-of-00009.safetensors -> ../../blobs/bf0e3a0ccf931369e3ebe77f1f6d0a1781d739d6cb1dfed7c54fedda3f94fe18
+lrwxrwxrwx 1 root root  76 Dec  8 18:07 model-00007-of-00009.safetensors -> ../../blobs/51a3ad356e1a0d63de63f78975caf1a129d7d29bc00a7614de652aff7a4c57b0
+lrwxrwxrwx 1 root root  76 Dec  8 18:07 model-00008-of-00009.safetensors -> ../../blobs/07a2d79388f1f6f1bebac3d03216b6ac47c2bf498640ab54ac8c15beb629847f
+lrwxrwxrwx 1 root root  76 Dec  8 18:08 model-00009-of-00009.safetensors -> ../../blobs/6c1951ff65d233bcb7f50485d294cced6497b8e0d9707f57087912fc2352492e
+lrwxrwxrwx 1 root root  52 Dec  8 18:07 model.safetensors.index.json -> ../../blobs/7353bb66a54fb06a17bf3c636ee14b8e83018ca2
+lrwxrwxrwx 1 root root  52 Dec  8 18:07 special_tokens_map.json -> ../../blobs/6274cc1bd159aa75de771315558e5cac7dd8bea0
+lrwxrwxrwx 1 root root  76 Dec  8 18:07 tokenizer.json -> ../../blobs/0614fe83cadab421296e664e1f48f4261fa8fef6e03e63bb75c20f38e37d07d3
+lrwxrwxrwx 1 root root  52 Dec  8 18:07 tokenizer_config.json -> ../../blobs/c021cddb0a9dd35b1bf83a9f145be2d9b3757891
+39G	/__modal/volumes/vo-0DyHwUX126oUMLC6dVBTTx/hf-cache/hub/models--unsloth--gpt-oss-20b-BF16/snapshots/5a6fe4c0c1a86147cb9dc1bb99486e61d12a3c9e
+mirror 411 tensors, ours 411 tensors
+only in mirror: [] only in ours: []
+0 lm_head.weight
+100 model.layers.13.self_attn.q_proj.weight
+200 model.layers.19.self_attn.o_proj.weight
+300 model.layers.3.self_attn.k_proj.weight
+400 model.layers.9.post_attention_layernorm.weight
+RESULT: 0 of 411 shared tensors differ; worst abs gap 0.0
+config keys that differ: {'rope_parameters': (None, {'beta_fast': 32.0, 'beta_slow': 1.0, 'factor': 32.0, 'original_max_position_embeddings': 4096, 'rope_theta': 150000, 'rope_type': 'yarn', 'truncate': False}), 'swiglu_alpha': (None, 1.702), 'transformers_version': ('4.56.0.dev0', '5.19.0'), 'dtype': (None, 'bfloat16'), 'rope_scaling': ({'beta_fast': 32.0, 'beta_slow': 1.0, 'factor': 32.0, 'original_max_position_embeddings': 4096, 'rope_type': 'yarn', 'truncate': False}, None), 'rope_theta': (150000, None)}
+== done

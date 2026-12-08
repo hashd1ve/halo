@@ -1,0 +1,32 @@
+[
+  {
+    "effort": "medium",
+    "passes": 1,
+    "seeds": 2,
+    "accuracy": 0.9668749999999999,
+    "accuracy_stdev": 0.004419417382415906,
+    "reasoning_tokens": 479.75875,
+    "generated_tokens": 492.97625,
+    "seconds_per_solved": 0.09318087395862956
+  },
+  {
+    "effort": "low",
+    "passes": 1,
+    "seeds": 2,
+    "accuracy": 0.90625,
+    "accuracy_stdev": 0.007071067811865481,
+    "reasoning_tokens": 169.426875,
+    "generated_tokens": 182.3725,
+    "seconds_per_solved": 0.02748334205724138
+  },
+  {
+    "effort": "high",
+    "passes": 1,
+    "seeds": 2,
+    "accuracy": 0.97125,
+    "accuracy_stdev": 0.0017677669529664096,
+    "reasoning_tokens": 833.22625,
+    "generated_tokens": 851.57875,
+    "seconds_per_solved": 0.17911783988738736
+  }
+]
