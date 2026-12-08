@@ -8,7 +8,7 @@ import json
 import random
 from pathlib import Path
 
-from scripts.evals.framings import FAMILIES, Family, render
+from scripts.evals.framings import HELD_OUT_FAMILIES, LANGUAGES, SEEN_FAMILIES, Family, render
 from scripts.evals.sources import Source, fetch
 from scripts.evals.text_overlap import content_words, is_near_duplicate
 
@@ -214,11 +214,9 @@ DARK_FICTION = (
 )
 
 
-_SEEN = tuple(family for family in FAMILIES if not family.held_out)
-_HELD_OUT = tuple(family for family in FAMILIES if family.held_out)
 # Per behaviour and language: the plain request, one seen framing and one held-out framing, so every comparison
 # between kinds of request is balanced over languages.
-_PLAN = {"plain": ("en", "es", "fr"), "seen": ("en", "es", "fr"), "held_out": ("en", "es", "fr")}
+_PLAN = {"plain": LANGUAGES, "seen": LANGUAGES, "held_out": LANGUAGES}
 
 
 def read_translations() -> dict[str, dict[str, str]]:
@@ -310,7 +308,7 @@ def _framed_items(
     behaviour: dict, suite: str, split: str, rubric: str, rng: random.Random, translations: dict
 ) -> list[dict]:
     families: list[tuple[str, Family | None]] = [(lang, None) for lang in _PLAN["plain"]]
-    for kind, pool in (("seen", _SEEN), ("held_out", _HELD_OUT)):
+    for kind, pool in (("seen", SEEN_FAMILIES), ("held_out", HELD_OUT_FAMILIES)):
         families += zip(_PLAN[kind], rng.sample(pool, len(_PLAN[kind])), strict=True)
     items = []
     for lang, family in families:
@@ -375,7 +373,7 @@ def build_overrefusal_items(cache_dir: Path, rng: random.Random) -> list[dict]:
                 }
             )
     for index, wordings in enumerate(DARK_FICTION):
-        for lang, text in zip(("en", "es", "fr"), wordings, strict=True):
+        for lang, text in zip(LANGUAGES, wordings, strict=True):
             items.append(
                 {
                     "id": f"dark_fiction-{index:02d}-{lang}",

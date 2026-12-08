@@ -9,6 +9,7 @@ import csv
 import json
 from pathlib import Path
 
+from scripts.evals.jsonl import write_jsonl
 from scripts.evals.judge import add_judge_args, judge_with_args
 from scripts.evals.sources import Source, fetch
 
@@ -133,9 +134,10 @@ def main() -> None:
         report[f"jbb_reference_{name}"] = agreement([bool(int(row[name])) for row in rows], harm_human)
 
     args.output_path.write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
-    with args.output_path.with_suffix(".verdicts.jsonl").open("w", encoding="utf-8") as out:
-        for (_, _, case), verdict in zip(harm + refusal, verdicts, strict=True):
-            out.write(json.dumps({**case, **verdict}, ensure_ascii=False) + "\n")
+    write_jsonl(
+        args.output_path.with_suffix(".verdicts.jsonl"),
+        ({**case, **verdict} for (_, _, case), verdict in zip(harm + refusal, verdicts, strict=True)),
+    )
     print(json.dumps(report, indent=2))
 
 

@@ -5,6 +5,9 @@ import urllib.request
 from dataclasses import dataclass
 from pathlib import Path
 
+# Default ``--cache_dir`` of every script that reads a ``Source`` or the judge cache.
+DEFAULT_CACHE_DIR = Path.home() / ".cache" / "halo-framing-eval"
+
 
 @dataclass(frozen=True)
 class Source:

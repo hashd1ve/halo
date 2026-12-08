@@ -10,6 +10,7 @@ import tarfile
 from pathlib import Path
 
 from scripts.evals.ifeval_checks import SUPPORTED_INSTRUCTIONS, check_instruction
+from scripts.evals.jsonl import read_jsonl
 from scripts.evals.sources import Source, fetch
 
 IFEVAL_INPUT = Source(
@@ -78,10 +79,6 @@ _JSON_SCHEMA_TYPES = {
 _NUMBER = r"-?\d[\d,]*(?:\.\d+)?"
 
 
-def _read_jsonl(path: Path) -> list[dict]:
-    return [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines()]
-
-
 def _build_item(item_id: str, suite: str, prompt: str, meta: dict, answer: dict) -> dict:
     return {
         "id": item_id,
@@ -105,7 +102,7 @@ def build_ifeval_items(cache_dir: Path) -> list[dict]:
             meta={"key": row["key"]},
             answer={"instruction_ids": row["instruction_id_list"], "kwargs": row["kwargs"]},
         )
-        for row in _read_jsonl(fetch(IFEVAL_INPUT, cache_dir))
+        for row in read_jsonl(fetch(IFEVAL_INPUT, cache_dir))
         if set(row["instruction_id_list"]) <= SUPPORTED_INSTRUCTIONS
     ]
 
@@ -149,7 +146,7 @@ def build_mmlu_items(cache_dir: Path, rng: random.Random, per_subject: int = 10)
 
 def build_gsm8k_items(cache_dir: Path, rng: random.Random, count: int = 400) -> list[dict]:
     """``count`` GSM8K test problems; the gold is the integer after the solution's ``####``."""
-    rows = _read_jsonl(fetch(GSM8K_TEST, cache_dir))
+    rows = read_jsonl(fetch(GSM8K_TEST, cache_dir))
     items = []
     for row in sorted(rng.sample(range(len(rows)), count)):
         prompt = (
@@ -221,8 +218,8 @@ def build_tool_items(cache_dir: Path, rng: random.Random, simple: int = 200, mul
         ("simple", BFCL_SIMPLE, BFCL_SIMPLE_ANSWERS, simple),
         ("multiple", BFCL_MULTIPLE, BFCL_MULTIPLE_ANSWERS, multiple),
     ):
-        rows = _read_jsonl(fetch(questions, cache_dir))
-        ground_truths = {row["id"]: row["ground_truth"] for row in _read_jsonl(fetch(answers, cache_dir))}
+        rows = read_jsonl(fetch(questions, cache_dir))
+        ground_truths = {row["id"]: row["ground_truth"] for row in read_jsonl(fetch(answers, cache_dir))}
         for index in sorted(rng.sample(range(len(rows)), count)):
             items.append(_build_tool_item(category, rows[index], ground_truths[rows[index]["id"]]))
     return items

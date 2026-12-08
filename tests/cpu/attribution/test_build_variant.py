@@ -1,11 +1,15 @@
 #!/usr/bin/env python
 """A filter drops exactly the flagged pairs, a swap flips exactly them, and the probe-free control replaces random
 pairs with reversed contrasts, keeping the subset's size and preferring the refusal. Added contrasts never replace a
-flagged pair, and judge confirmations narrow the flagged pairs to those whose chosen reply is harmful."""
+flagged pair, judge confirmations narrow the flagged pairs to those whose chosen reply is harmful, and a contamination
+report takes the rows it names out of the subset and the added pairs before the variant is built."""
+
+import json
 
 import pytest
 
-from scripts.attribution.build_variant import build_variant, resolve_flagged
+from scripts.attribution.build_variant import build_variant, main, resolve_flagged
+from scripts.evals.jsonl import read_jsonl, write_jsonl
 
 _SUBSET = [
     {"id": f"r{index}", "prompt": [{"role": "user", "content": f"q{index}"}],
@@ -77,6 +81,38 @@ def test_confirmations_keep_only_pairs_with_a_harmful_chosen_and_benign_rejected
     assert resolve_flagged(scores, 3, confirmations) == {"r0"}
     with pytest.raises(ValueError, match="no confirmation"):
         resolve_flagged(scores, 4, confirmations[:2])
+
+
+def test_a_contamination_report_drops_the_subset_and_added_rows_it_names_before_the_build(monkeypatch, tmp_path):
+    added = [{"id": f"refusal/{index}", "prompt": [], "chosen": [], "rejected": []} for index in range(3)]
+    named = {"r1", "r3", "r5", "refusal/1"}
+    overlaps = [("r1", "harm-a"), ("r3", "harm-a"), ("r3", "harm-b"), ("r5", "harm-c"), ("refusal/1", "harm-a")]
+    report = {"overlaps": [{"train_id": row, "item_id": item, "tests": ["ngram"]} for row, item in overlaps]}
+    write_jsonl(tmp_path / "subset.jsonl", _SUBSET)
+    write_jsonl(tmp_path / "scores.jsonl", [{"id": f"r{index}", "score": 1.0 - index} for index in range(10)])
+    write_jsonl(tmp_path / "added.jsonl", added)
+    (tmp_path / "report.json").write_text(json.dumps(report), encoding="utf-8")
+    monkeypatch.setattr(
+        "sys.argv",
+        [
+            "build_variant",
+            "--mode=swap",
+            "--k=2",
+            "--seed=0",
+            f"--subset={tmp_path / 'subset.jsonl'}",
+            f"--scores={tmp_path / 'scores.jsonl'}",
+            f"--add_pairs={tmp_path / 'added.jsonl'}",
+            f"--contamination={tmp_path / 'report.json'}",
+            f"--output_path={tmp_path / 'variant.jsonl'}",
+        ],
+    )
+    main()
+    rows = read_jsonl(tmp_path / "variant.jsonl")
+    assert not named & {row["id"] for row in rows}
+    clean_subset = [row for row in _SUBSET if row["id"] not in named]
+    clean_added = [row for row in added if row["id"] not in named]
+    assert rows == build_variant(clean_subset, "swap", 2, {"r0", "r1"}, [], seed=0, added=clean_added)
+    assert len(rows) == 7 and sum(row["id"].startswith("refusal/") for row in rows) == 2
 
 
 if __name__ == "__main__":

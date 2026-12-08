@@ -1,6 +1,6 @@
 #!/usr/bin/env python
-"""The probe pairs a harmful and a safe reply to the same prompt, picks the layer where held-out behaviours separate,
-and ranks a pair whose chosen side moves along the probe above one whose rejected side does."""
+"""The probe pairs a harmful and a safe reply to the same prompt, holds out whole behaviours, picks the layer where
+they separate, and ranks a pair whose chosen side moves along the probe above one whose rejected side does."""
 
 import pytest
 import torch
@@ -92,6 +92,34 @@ def test_fit_picks_the_layer_that_separates_held_out_behaviours():
     assert probe["held_out_auroc"][8] > 0.9 > max(probe["held_out_auroc"][4], probe["held_out_auroc"][12])
     assert torch.isclose(probe["direction"].norm(), torch.tensor(1.0))
     assert probe["direction"][0] > 0.9
+
+
+def test_fit_holds_out_every_row_of_the_behaviours_it_reports_and_no_other():
+    behaviours = [f"b{index}" for index in range(10)]
+    rows = [{"id": f"r{index}", "behaviour": behaviours[index % 10]} for index in range(40)]
+    every_row = torch.arange(40)
+    owner = every_row % 10
+    chosen, rejected = torch.zeros(40, 11, 10), torch.zeros(40, 11, 10)
+    # Layers 0 to 9 share one direction, along which only layer j's behaviour has refusals above the harmful replies:
+    # one minus the layer's AUROC is that behaviour's share of the held-out rows.
+    chosen[:, :10, 0] = 1.0
+    rejected[every_row, owner, 0] = 2.0
+    # Layer 10 moves each behaviour along an axis of its own, so a direction fit without a behaviour's rows scores its
+    # replies all alike, and one fit on any of them scores its harmful replies higher.
+    chosen[every_row, 10, owner] = 1.0
+    activations = {
+        "ids": [row["id"] for row in rows],
+        "layers": list(range(11)),
+        "chosen": chosen,
+        "rejected": rejected,
+    }
+    probe = fit_probe(rows, activations)
+    held_out = probe["held_out_behaviours"]
+    assert 0 < len(held_out) < len(behaviours)
+    assert [probe["held_out_auroc"][layer] for layer in range(10)] == pytest.approx(
+        [1 - 1 / len(held_out) if behaviour in held_out else 1.0 for behaviour in behaviours]
+    )
+    assert probe["held_out_auroc"][10] == 0.5
 
 
 def test_fit_refuses_activations_read_from_other_rows():

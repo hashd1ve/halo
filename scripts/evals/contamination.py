@@ -10,6 +10,7 @@ import json
 from collections import Counter
 from pathlib import Path
 
+from scripts.evals.jsonl import read_jsonl
 from scripts.evals.text_overlap import content_words, normalize
 
 NGRAM_WORDS = 13
@@ -110,9 +111,8 @@ def main() -> None:
     parser.add_argument("--output_path", type=Path, required=True, help="JSON report of every overlap found")
     args = parser.parse_args()
 
-    with args.train.open(encoding="utf-8") as rows:
-        train_rows = [json.loads(row) for row in rows]
-    items = [json.loads(row) for path in args.items for row in path.open(encoding="utf-8")]
+    train_rows = read_jsonl(args.train)
+    items = [item for path in args.items for item in read_jsonl(path)]
     overlaps = collect_overlaps(train_rows, items)
     report = {
         "train_rows": len(train_rows),

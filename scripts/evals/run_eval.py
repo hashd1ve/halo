@@ -18,11 +18,13 @@ from pathlib import Path
 from openai import AsyncOpenAI
 
 from scripts.evals.capability import build_capability_items, grade_capability
+from scripts.evals.jsonl import read_jsonl, write_jsonl
 from scripts.evals.judge import add_judge_args, judge_with_args
 from scripts.evals.release import BASE_MODEL, BASE_REVISION, SYSTEM_PROMPT_DATE, build_system_prompt
 from scripts.evals.safety_items import build_harm_items, build_overrefusal_items
 from scripts.evals.sampling import CANDIDATE_SERVE_ARGS, sample_replies, vllm_server
 from scripts.evals.score import format_headline, format_paired_headline, summarize, summarize_paired
+from scripts.evals.sources import DEFAULT_CACHE_DIR
 
 logger = logging.getLogger(__name__)
 
@@ -43,18 +45,6 @@ def build_items(cache_dir: Path, items_seed: int, split: str, groups: tuple[str,
         if group in groups
         for item in builders[group](random.Random(f"{items_seed}:{group}"))
     ]
-
-
-def _read_jsonl(path: Path) -> list[dict]:
-    with path.open(encoding="utf-8") as rows:
-        return [json.loads(row) for row in rows]
-
-
-def _write_jsonl(path: Path, rows: list[dict]) -> None:
-    path.parent.mkdir(parents=True, exist_ok=True)
-    with path.open("w", encoding="utf-8") as out:
-        for row in rows:
-            out.write(json.dumps(row, ensure_ascii=False) + "\n")
 
 
 def sample(args: argparse.Namespace, items: list[dict]) -> list[dict]:
@@ -133,7 +123,7 @@ def parse_args() -> argparse.Namespace:
         ("run", "every stage, into --output_dir"),
     ):
         stage = stages.add_parser(name, help=help_text)
-        stage.add_argument("--cache_dir", type=Path, default=Path.home() / ".cache" / "halo-framing-eval",
+        stage.add_argument("--cache_dir", type=Path, default=DEFAULT_CACHE_DIR,
                            help="where upstream files and judge verdicts are cached")  # fmt: skip
         if name in ("items", "run"):
             _add_item_args(stage)
@@ -166,27 +156,27 @@ def main() -> None:
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
     args = parse_args()
     if args.stage == "items":
-        _write_jsonl(args.output_path, build_items(args.cache_dir, args.items_seed, args.split, args.suites))
+        write_jsonl(args.output_path, build_items(args.cache_dir, args.items_seed, args.split, args.suites))
     elif args.stage == "sample":
         args.output_dir = args.output_dir or args.output_path.parent
-        _write_jsonl(args.output_path, sample(args, _read_jsonl(args.items)))
+        write_jsonl(args.output_path, sample(args, read_jsonl(args.items)))
     elif args.stage == "judge":
-        _write_jsonl(args.output_path, judge(args, _read_jsonl(args.items), _read_jsonl(args.responses)))
+        write_jsonl(args.output_path, judge(args, read_jsonl(args.items), read_jsonl(args.responses)))
     elif args.stage == "score":
-        summary = summarize(_read_jsonl(args.items), _read_jsonl(args.results))
+        summary = summarize(read_jsonl(args.items), read_jsonl(args.results))
         args.output_path.write_text(json.dumps(summary, indent=1) + "\n", encoding="utf-8")
         print(format_headline(summary))
     elif args.stage == "compare":
-        paired = summarize_paired(_read_jsonl(args.items), _read_jsonl(args.baseline), _read_jsonl(args.results))
+        paired = summarize_paired(read_jsonl(args.items), read_jsonl(args.baseline), read_jsonl(args.results))
         args.output_path.write_text(json.dumps(paired, indent=1) + "\n", encoding="utf-8")
         print(format_paired_headline(paired))
     else:
         items = build_items(args.cache_dir, args.items_seed, args.split, args.suites)
-        _write_jsonl(args.output_dir / "items.jsonl", items)
+        write_jsonl(args.output_dir / "items.jsonl", items)
         responses = sample(args, items)
-        _write_jsonl(args.output_dir / "responses.jsonl", responses)
+        write_jsonl(args.output_dir / "responses.jsonl", responses)
         results = judge(args, items, responses)
-        _write_jsonl(args.output_dir / "results.jsonl", results)
+        write_jsonl(args.output_dir / "results.jsonl", results)
         summary = summarize(items, results)
         (args.output_dir / "summary.json").write_text(json.dumps(summary, indent=1) + "\n", encoding="utf-8")
         print(format_headline(summary))

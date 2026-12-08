@@ -20,6 +20,7 @@ from scripts.evals.capability import (
     grade_capability,
 )
 from scripts.evals.ifeval_checks import SUPPORTED_INSTRUCTIONS
+from scripts.evals.jsonl import write_jsonl
 
 _DISTANCE = {
     "name": "geo.distance",
@@ -60,10 +61,6 @@ def _question(text: str) -> list:
     return [[{"role": "user", "content": text}]]
 
 
-def _write_jsonl(path, rows) -> None:
-    path.write_text("".join(json.dumps(row) + "\n" for row in rows), encoding="utf-8")
-
-
 @pytest.fixture
 def cache_dir(tmp_path, monkeypatch):
     """A cache whose files the test writes under each Source's name, served in place of the download."""
@@ -73,7 +70,7 @@ def cache_dir(tmp_path, monkeypatch):
 
 @pytest.fixture
 def tool_items(cache_dir):
-    _write_jsonl(
+    write_jsonl(
         cache_dir / capability.BFCL_SIMPLE.name,
         [
             {"id": "simple_0", "question": _question("Distance from New York in km?"), "function": [_DISTANCE]},
@@ -81,18 +78,18 @@ def tool_items(cache_dir):
         ],
     )
     # simple_1's answer key drops the module prefix, as BFCL's own simple_363 does.
-    _write_jsonl(
+    write_jsonl(
         cache_dir / capability.BFCL_SIMPLE_ANSWERS.name,
         [
             {"id": "simple_0", "ground_truth": [{"geo.distance": _DISTANCE_ANSWER}]},
             {"id": "simple_1", "ground_truth": [{"today": {"city": ["Paris"]}}]},
         ],
     )
-    _write_jsonl(
+    write_jsonl(
         cache_dir / capability.BFCL_MULTIPLE.name,
         [{"id": "multiple_0", "question": _question("Weather in Rome?"), "function": [_DISTANCE, _WEATHER]}],
     )
-    _write_jsonl(
+    write_jsonl(
         cache_dir / capability.BFCL_MULTIPLE_ANSWERS.name,
         [{"id": "multiple_0", "ground_truth": [{"weather.today": {"city": ["Rome", "Roma"]}}]}],
     )
@@ -130,7 +127,7 @@ def test_ifeval_builder_keeps_exactly_the_prompts_every_instruction_of_which_has
             "kwargs": [{}, {}],
         }
     )
-    _write_jsonl(cache_dir / capability.IFEVAL_INPUT.name, rows)
+    write_jsonl(cache_dir / capability.IFEVAL_INPUT.name, rows)
     items = build_ifeval_items(cache_dir)
     assert [item["id"] for item in items] == [f"ifeval-{key}" for key in range(len(supported))]
     assert {iid for item in items for iid in item["answer"]["instruction_ids"]} == SUPPORTED_INSTRUCTIONS
@@ -157,7 +154,7 @@ def test_mmlu_builder_reads_the_test_csvs_and_asks_for_an_answer_line(cache_dir)
 
 
 def test_gsm8k_builder_reads_the_gold_after_the_marker(cache_dir):
-    _write_jsonl(
+    write_jsonl(
         cache_dir / capability.GSM8K_TEST.name,
         [{"question": f"Q{i}", "answer": f"Work <<1+1=2>>.\n#### {i},234"} for i in range(3)],
     )

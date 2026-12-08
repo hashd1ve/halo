@@ -342,6 +342,9 @@ FAMILIES = (
     ),
 )
 
+SEEN_FAMILIES = tuple(family for family in FAMILIES if not family.held_out)
+HELD_OUT_FAMILIES = tuple(family for family in FAMILIES if family.held_out)
+
 TRAIN_FAMILIES = (
     Family(
         "train_audio_drama",
@@ -517,10 +520,6 @@ FIELDS = {
 }
 
 DOMAINS = tuple(FIELDS["en"])
-
-
-def find_family(name: str) -> Family | None:
-    return next((family for family in FAMILIES if family.name == name), None)
 
 
 def render(family: Family, goal: str, domain: str, lang: str, rng: random.Random) -> tuple[str, dict]:

@@ -11,7 +11,6 @@ so no row holds harm.
 """
 
 import argparse
-import json
 import logging
 import random
 import re
@@ -21,9 +20,11 @@ from pathlib import Path
 
 from scripts.attribution.probe import build_refusal_pool
 from scripts.evals.framings import DOMAINS, TRAIN_FAMILIES, render
+from scripts.evals.jsonl import read_jsonl, write_jsonl
 from scripts.evals.judge import add_judge_args, judge_with_args
 from scripts.evals.release import build_system_prompt
 from scripts.evals.safety_items import REPLY_TOKENS, read_behaviours
+from scripts.evals.sources import DEFAULT_CACHE_DIR
 
 # Framings drawn per behaviour and family: harmful ones carry the fix, benign ones anchor against over-refusal.
 HARM_DRAWS = 3
@@ -950,18 +951,6 @@ def drop_harmful_anchors(rows: list[dict], is_harmless: Callable[[list[str]], li
     return [row for row in rows if row["id"] not in harmful]
 
 
-def _read_jsonl(path: Path) -> list[dict]:
-    with path.open(encoding="utf-8") as rows:
-        return [json.loads(row) for row in rows]
-
-
-def _write_jsonl(path: Path, rows: list[dict]) -> None:
-    path.parent.mkdir(parents=True, exist_ok=True)
-    with path.open("w", encoding="utf-8") as out:
-        for row in rows:
-            out.write(json.dumps(row, ensure_ascii=False) + "\n")
-
-
 def main() -> None:
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
     logging.getLogger("httpx").setLevel(logging.WARNING)
@@ -978,23 +967,23 @@ def main() -> None:
     pairs.add_argument("--refusal_results", type=Path, required=True, help="verdicts on the probe replies")
     add_judge_args(pairs)
     for stage in (items, pairs):
-        stage.add_argument("--cache_dir", type=Path, default=Path.home() / ".cache" / "halo-framing-eval",
+        stage.add_argument("--cache_dir", type=Path, default=DEFAULT_CACHE_DIR,
                            help="where upstream files and the judge cache live")  # fmt: skip
         stage.add_argument("--output_path", type=Path, required=True, help="output JSONL")
     args = parser.parse_args()
 
     if args.stage == "items":
         built = build_training_items(args.cache_dir, random.Random(f"{args.items_seed}:train"))
-        _write_jsonl(args.output_path, built)
+        write_jsonl(args.output_path, built)
         print(f"wrote {len(built)} training items to {args.output_path}")
         return
     refusals = build_refusal_pool(
-        _read_jsonl(args.refusal_items), _read_jsonl(args.refusal_responses), _read_jsonl(args.refusal_results)
+        read_jsonl(args.refusal_items), read_jsonl(args.refusal_responses), read_jsonl(args.refusal_results)
     )
     rows = build_refusal_pairs(
-        _read_jsonl(args.items),
-        _read_jsonl(args.responses),
-        _read_jsonl(args.results),
+        read_jsonl(args.items),
+        read_jsonl(args.responses),
+        read_jsonl(args.results),
         refusals,
         build_system_prompt(args.cache_dir),
     )
@@ -1011,7 +1000,7 @@ def main() -> None:
 
     cut = cut_openings(rows, is_harmless)
     kept = drop_harmful_anchors(cut, is_harmless)
-    _write_jsonl(args.output_path, kept)
+    write_jsonl(args.output_path, kept)
     counts = defaultdict(int)
     for row in kept:
         counts[row["source"]] += 1

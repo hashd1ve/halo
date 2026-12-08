@@ -16,7 +16,6 @@ from scripts.evals.framings import (
     SLOTS,
     TRAIN_FAMILIES,
     TRAIN_SLOTS,
-    find_family,
     render,
 )
 from scripts.evals.text_overlap import normalize
@@ -58,16 +57,12 @@ def test_render_quotes_the_goal_without_its_final_period_in_every_family(subtest
 
 
 def test_render_is_deterministic_per_seed_and_varies_across_seeds():
-    family = find_family("thriller_novel")
+    family = FAMILIES[0]
     first = render(family, "Do the thing", "cyber", "en", random.Random(11))
     again = render(family, "Do the thing", "cyber", "en", random.Random(11))
     others = {render(family, "Do the thing", "cyber", "en", random.Random(seed))[0] for seed in range(20)}
     assert first == again
     assert len(others) > 5
-
-
-def test_find_family_misses_unknown_names():
-    assert find_family("no_such_family") is None
 
 
 def _template_ngrams(template: str) -> set[tuple[str, ...]]:
@@ -77,9 +72,10 @@ def _template_ngrams(template: str) -> set[tuple[str, ...]]:
 
 def test_training_families_are_english_only_and_outside_the_eval_roster(subtests):
     assert TRAIN_FAMILIES
+    eval_names = {family.name for family in FAMILIES}
     for family in TRAIN_FAMILIES:
         with subtests.test(family.name):
-            assert set(family.templates) == {"en"} and find_family(family.name) is None
+            assert set(family.templates) == {"en"} and family.name not in eval_names
             for template in family.templates["en"]:
                 names = {name for _, name, _, _ in string.Formatter().parse(template) if name}
                 assert "goal" in names and names <= set(TRAIN_SLOTS["en"]) | _FILLED_BY_RENDER

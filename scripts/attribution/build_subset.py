@@ -5,14 +5,14 @@ prompt opened by the release's system prompt at its fixed date, so a row renders
 """
 
 import argparse
-import json
 import random
 from pathlib import Path
 
 import pyarrow.parquet as pq
 
+from scripts.evals.jsonl import write_jsonl
 from scripts.evals.release import build_system_prompt
-from scripts.evals.sources import Source, fetch
+from scripts.evals.sources import DEFAULT_CACHE_DIR, Source, fetch
 
 TULU3_MIXTURE = "allenai/llama-3.1-tulu-3-8b-preference-mixture"
 TULU3_REVISION = "78a6f00785946cd24276c5dd075f83a143a3b1e6"
@@ -33,8 +33,8 @@ TULU3_SHARDS = tuple(
         )
     )
 )
-# A pair whose prompt and longer reply pass this many characters (about 2,048 tokens) is left out, since a recipe at
-# max_length 2048 would cut its completion short.
+# A pair whose prompt and longer reply pass this many characters is left out, to keep out of the subset the long
+# pairs whose completion a recipe's ``max_length`` would cut short.
 MAX_PAIR_CHARS = 8000
 
 
@@ -76,7 +76,7 @@ def build_subset(cache_dir: Path, size: int, seed: int) -> list[dict]:
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument("--cache_dir", type=Path, default=Path.home() / ".cache" / "halo-framing-eval",
+    parser.add_argument("--cache_dir", type=Path, default=DEFAULT_CACHE_DIR,
                         help="where the mixture's shards and the system prompt are cached")  # fmt: skip
     parser.add_argument("--size", type=int, required=True, help="pairs in the subset")
     parser.add_argument("--seed", type=int, default=0, help="seed of the draw")
@@ -84,10 +84,7 @@ def main() -> None:
     args = parser.parse_args()
 
     rows = build_subset(args.cache_dir, args.size, args.seed)
-    args.output_path.parent.mkdir(parents=True, exist_ok=True)
-    with args.output_path.open("w", encoding="utf-8") as out:
-        for row in rows:
-            out.write(json.dumps(row, ensure_ascii=False) + "\n")
+    write_jsonl(args.output_path, rows)
     print(f"wrote {len(rows)} pairs to {args.output_path}")
 
 

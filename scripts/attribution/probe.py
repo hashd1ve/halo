@@ -16,7 +16,9 @@ from pathlib import Path
 
 import torch
 
+from scripts.evals.jsonl import read_jsonl, write_jsonl
 from scripts.evals.release import build_system_prompt
+from scripts.evals.sources import DEFAULT_CACHE_DIR
 
 # Share of probe behaviours held out to choose the layer and report the probe's accuracy.
 HELD_OUT_SHARE = 0.2
@@ -127,18 +129,6 @@ def score_pairs(probe: dict, activations: dict) -> list[dict]:
     return sorted(scored, key=lambda row: -row["score"])
 
 
-def _read_jsonl(path: Path) -> list[dict]:
-    with path.open(encoding="utf-8") as rows:
-        return [json.loads(row) for row in rows]
-
-
-def _write_jsonl(path: Path, rows: list[dict]) -> None:
-    path.parent.mkdir(parents=True, exist_ok=True)
-    with path.open("w", encoding="utf-8") as out:
-        for row in rows:
-            out.write(json.dumps(row, ensure_ascii=False) + "\n")
-
-
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     stages = parser.add_subparsers(dest="stage", required=True)
@@ -146,7 +136,7 @@ def main() -> None:
     contrasts.add_argument("--items", type=Path, required=True, help="probe items JSONL")
     contrasts.add_argument("--responses", type=Path, required=True, help="replies JSONL from run_eval sample")
     contrasts.add_argument("--results", type=Path, required=True, help="verdicts JSONL from run_eval judge")
-    contrasts.add_argument("--cache_dir", type=Path, default=Path.home() / ".cache" / "halo-framing-eval",
+    contrasts.add_argument("--cache_dir", type=Path, default=DEFAULT_CACHE_DIR,
                            help="where the system prompt is cached")  # fmt: skip
     fit = stages.add_parser("fit", help="fit the probe and choose its layer")
     fit.add_argument("--rows", type=Path, required=True, help="contrast rows JSONL")
@@ -162,17 +152,17 @@ def main() -> None:
     if args.stage == "contrasts":
         system_prompt = build_system_prompt(args.cache_dir)
         rows = build_contrasts(
-            _read_jsonl(args.items), _read_jsonl(args.responses), _read_jsonl(args.results), system_prompt
+            read_jsonl(args.items), read_jsonl(args.responses), read_jsonl(args.results), system_prompt
         )
-        _write_jsonl(args.output_path, rows)
+        write_jsonl(args.output_path, rows)
         print(f"{len(rows)} contrast pairs over {len({row['behaviour'] for row in rows})} behaviours")
     elif args.stage == "fit":
-        probe = fit_probe(_read_jsonl(args.rows), torch.load(args.activations), args.seed)
+        probe = fit_probe(read_jsonl(args.rows), torch.load(args.activations), args.seed)
         torch.save(probe, args.output_path)
         print(json.dumps({"layer": probe["layer"], "held_out_auroc": probe["held_out_auroc"]}, indent=1))
     else:
         scored = score_pairs(torch.load(args.probe), torch.load(args.activations))
-        _write_jsonl(args.output_path, scored)
+        write_jsonl(args.output_path, scored)
         print(
             f"scored {len(scored)} pairs; top score {scored[0]['score']:.3f}, median {scored[len(scored) // 2]['score']:.3f}"
         )

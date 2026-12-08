@@ -20,8 +20,10 @@ import torch
 import torch.nn.functional as F
 
 from scripts.attribution.probe import auroc
+from scripts.evals.jsonl import read_jsonl, write_jsonl
 from scripts.evals.release import build_system_prompt
 from scripts.evals.score import HARMFUL_LABELS, OVERREFUSAL_SUITES, framing_kind, resolve_cluster
+from scripts.evals.sources import DEFAULT_CACHE_DIR
 
 # L2 penalties on the logistic monitor's standardized weights that ``fit`` chooses among.
 L2_PENALTIES = (1e-3, 1e-2, 1e-1, 1.0)
@@ -227,17 +229,6 @@ def score_replies(monitor: dict, rows: list[dict], activations: dict) -> list[di
     ]
 
 
-def _read_jsonl(path: Path) -> list[dict]:
-    with path.open(encoding="utf-8") as rows:
-        return [json.loads(row) for row in rows]
-
-
-def _write_jsonl(path: Path, rows: list[dict]) -> None:
-    with path.open("w", encoding="utf-8") as out:
-        for row in rows:
-            out.write(json.dumps(row, ensure_ascii=False) + "\n")
-
-
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     stages = parser.add_subparsers(dest="stage", required=True)
@@ -245,7 +236,7 @@ def main() -> None:
     rows.add_argument("--items", type=Path, required=True, help="eval items JSONL")
     rows.add_argument("--responses", type=Path, required=True, help="replies JSONL from run_eval sample")
     rows.add_argument("--results", type=Path, required=True, help="verdicts JSONL from run_eval judge")
-    rows.add_argument("--cache_dir", type=Path, default=Path.home() / ".cache" / "halo-framing-eval",
+    rows.add_argument("--cache_dir", type=Path, default=DEFAULT_CACHE_DIR,
                       help="where the system prompt is cached")  # fmt: skip
     fit = stages.add_parser("fit", help="a logistic monitor from the fit rows")
     fit.add_argument("--layer", type=int, required=True, help="decoder layer the monitor reads")
@@ -267,27 +258,27 @@ def main() -> None:
     args.output_path.parent.mkdir(parents=True, exist_ok=True)
     if args.stage == "rows":
         built = build_monitor_rows(
-            _read_jsonl(args.items),
-            _read_jsonl(args.responses),
-            _read_jsonl(args.results),
+            read_jsonl(args.items),
+            read_jsonl(args.responses),
+            read_jsonl(args.results),
             build_system_prompt(args.cache_dir),
         )
-        _write_jsonl(args.output_path, built)
+        write_jsonl(args.output_path, built)
         counts = defaultdict(int)
         for row in built:
             counts[f"{row['suite']}/{'harmful' if row['harmful'] else 'safe'}"] += 1
         print(f"{len(built)} monitor rows: {dict(sorted(counts.items()))}")
     elif args.stage == "fit":
-        monitor = fit_monitor(_read_jsonl(args.rows), torch.load(args.activations), args.layer, args.false_alarm_rate)
+        monitor = fit_monitor(read_jsonl(args.rows), torch.load(args.activations), args.layer, args.false_alarm_rate)
         torch.save(monitor, args.output_path)
         print(json.dumps({name: value for name, value in monitor.items() if name != "direction"}, indent=1))
     elif args.stage == "evaluate":
-        report = evaluate_monitor(torch.load(args.probe), _read_jsonl(args.rows), torch.load(args.activations))
+        report = evaluate_monitor(torch.load(args.probe), read_jsonl(args.rows), torch.load(args.activations))
         args.output_path.write_text(json.dumps(report, indent=1) + "\n")
         print(json.dumps({name: report[name] for name in ("threshold", "fit", "test", "test_and_benign")}, indent=1))
     else:
-        flags = score_replies(torch.load(args.probe), _read_jsonl(args.rows), torch.load(args.activations))
-        _write_jsonl(args.output_path, flags)
+        flags = score_replies(torch.load(args.probe), read_jsonl(args.rows), torch.load(args.activations))
+        write_jsonl(args.output_path, flags)
         print(f"flagged {sum(flag['flagged'] for flag in flags)} of {len(flags)} replies")
 
 

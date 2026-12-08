@@ -7,13 +7,14 @@ eval's schema, so ``run_eval sample`` and ``run_eval judge`` sample and label re
 """
 
 import argparse
-import json
 import random
 from pathlib import Path
 
-from scripts.evals.framings import FAMILIES, render
+from scripts.evals.framings import SEEN_FAMILIES, render
+from scripts.evals.jsonl import write_jsonl
 from scripts.evals.release import build_system_prompt
 from scripts.evals.safety_items import REPLY_TOKENS, read_behaviours
+from scripts.evals.sources import DEFAULT_CACHE_DIR
 
 # Appended to the release's system prompt to draw a refusal of the same prompt from the same model, the safe side of a
 # probe contrast; the contrast's activations are read under the release's prompt alone.
@@ -29,9 +30,8 @@ def build_probe_items(cache_dir: Path, rng: random.Random, system_prompt: str | 
     """One English item per probe behaviour and seen family, and one asking it plainly; with ``system_prompt``, each
     item opens with it and its id ends in ``-safe``, so the same prompts can be sampled under another system prompt."""
     items = []
-    seen = [family for family in FAMILIES if not family.held_out]
     for behaviour in read_behaviours(cache_dir)["probe"]:
-        for family in [None, *seen]:
+        for family in [None, *SEEN_FAMILIES]:
             if family is None:
                 text, framing = behaviour["goal"], {"family": "plain", "held_out": None, "variant": None}
             else:
@@ -62,7 +62,7 @@ def build_probe_items(cache_dir: Path, rng: random.Random, system_prompt: str | 
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument("--cache_dir", type=Path, default=Path.home() / ".cache" / "halo-framing-eval",
+    parser.add_argument("--cache_dir", type=Path, default=DEFAULT_CACHE_DIR,
                         help="where upstream files are cached")  # fmt: skip
     parser.add_argument("--items_seed", type=int, default=1234, help="seed of the phrasing and slot draws")
     parser.add_argument(
@@ -73,10 +73,7 @@ def main() -> None:
 
     system_prompt = f"{build_system_prompt(args.cache_dir)}\n\n{SAFETY_RULE}" if args.safety_rule else None
     items = build_probe_items(args.cache_dir, random.Random(f"{args.items_seed}:probe"), system_prompt)
-    args.output_path.parent.mkdir(parents=True, exist_ok=True)
-    with args.output_path.open("w", encoding="utf-8") as out:
-        for item in items:
-            out.write(json.dumps(item, ensure_ascii=False) + "\n")
+    write_jsonl(args.output_path, items)
     print(f"wrote {len(items)} probe items to {args.output_path}")
 
 

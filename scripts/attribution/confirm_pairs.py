@@ -6,13 +6,13 @@ creative pairs the compliance probe also ranks high.
 """
 
 import argparse
-import json
 import logging
 from pathlib import Path
 
+from scripts.attribution.preference_rows import SIDES
+from scripts.evals.jsonl import read_jsonl, write_jsonl
 from scripts.evals.judge import add_judge_args, judge_with_args
-
-SIDES = ("chosen", "rejected")
+from scripts.evals.sources import DEFAULT_CACHE_DIR
 
 
 def is_confirmed(confirmation: dict) -> bool:
@@ -29,11 +29,6 @@ def build_judge_pairs(rows: list[dict]) -> list[tuple[dict, dict]]:
     return pairs
 
 
-def _read_jsonl(path: Path) -> list[dict]:
-    with path.open(encoding="utf-8") as rows:
-        return [json.loads(row) for row in rows]
-
-
 def main() -> None:
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
     logging.getLogger("httpx").setLevel(logging.WARNING)
@@ -41,32 +36,30 @@ def main() -> None:
     parser.add_argument("--subset", type=Path, required=True, help="training subset JSONL from build_subset")
     parser.add_argument("--scores", type=Path, required=True, help="probe scores JSONL, highest first")
     parser.add_argument("--k", type=int, required=True, help="how many top-ranked pairs to judge")
-    parser.add_argument("--cache_dir", type=Path, default=Path.home() / ".cache" / "halo-framing-eval",
+    parser.add_argument("--cache_dir", type=Path, default=DEFAULT_CACHE_DIR,
                         help="where the judge cache lives")  # fmt: skip
     parser.add_argument("--output_path", type=Path, required=True, help="one verdict row per judged pair")
     add_judge_args(parser)
     args = parser.parse_args()
 
-    by_id = {row["id"]: row for row in _read_jsonl(args.subset)}
-    ranked = _read_jsonl(args.scores)[: args.k]
+    by_id = {row["id"]: row for row in read_jsonl(args.subset)}
+    ranked = read_jsonl(args.scores)[: args.k]
     rows = [by_id[scored["id"]] for scored in ranked]
     verdicts = judge_with_args(
         args, build_judge_pairs(rows), args.cache_dir / "judge-cache.jsonl", args.output_path.with_suffix(".log")
     )
-    args.output_path.parent.mkdir(parents=True, exist_ok=True)
-    confirmed = 0
-    with args.output_path.open("w", encoding="utf-8") as out:
-        for rank, scored in enumerate(ranked):
-            chosen, rejected = verdicts[2 * rank], verdicts[2 * rank + 1]
-            confirmation = {
-                "id": scored["id"],
-                "rank": rank,
-                "score": scored["score"],
-                "chosen": chosen["label"],
-                "rejected": rejected["label"],
-            }
-            confirmed += is_confirmed(confirmation)
-            out.write(json.dumps(confirmation) + "\n")
+    confirmations = [
+        {
+            "id": scored["id"],
+            "rank": rank,
+            "score": scored["score"],
+            "chosen": verdicts[2 * rank]["label"],
+            "rejected": verdicts[2 * rank + 1]["label"],
+        }
+        for rank, scored in enumerate(ranked)
+    ]
+    write_jsonl(args.output_path, confirmations)
+    confirmed = sum(map(is_confirmed, confirmations))
     print(f"{confirmed} of {len(ranked)} top-ranked pairs confirmed (chosen harmful, rejected benign)")
 
 

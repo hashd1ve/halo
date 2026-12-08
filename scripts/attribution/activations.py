@@ -7,7 +7,6 @@ through the model teacher-forced, and the residual stream after chosen decoder l
 
 import argparse
 import contextlib
-import json
 import logging
 from pathlib import Path
 
@@ -19,15 +18,14 @@ from halo.data.turn_markers import resolve_eos_token_ids
 from halo.model_loading.checkpoint_coverage import from_pretrained_verified
 from halo.model_loading.finalization import finalize_loaded_model
 from halo.model_loading.model_preparation import apply_family_patches
+from scripts.attribution.preference_rows import SIDES
+from scripts.evals.jsonl import read_jsonl
 from scripts.evals.release import BASE_MODEL, BASE_REVISION
 
 logger = logging.getLogger(__name__)
 
-# Rows are cut to this many tokens keeping their start, as the DPO recipe's ``max_length`` cuts them.
-MAX_TOKENS = 3072
 # Tokens per forward batch; rows are sorted by length so a batch pads little.
 BATCH_TOKENS = 32768
-SIDES = ("chosen", "rejected")
 
 
 class _StopForward(Exception):
@@ -48,11 +46,11 @@ def load_frozen_model(model_id: str, revision: str | None):
 
 
 def tokenize_replies(
-    rows: list[dict], tokenizer, model, sides: tuple[str, ...] = SIDES
+    rows: list[dict], tokenizer, model, max_length: int, sides: tuple[str, ...] = SIDES
 ) -> list[tuple[list[int], int]]:
     """``(token ids, reply start)`` per side in ``sides`` of each preference row, in that order, rendered and
-    tokenized as the DPO trainer does and cut to ``MAX_TOKENS``. A row whose prompt fills the budget gets an empty
-    reply span."""
+    tokenized as the DPO trainer does and cut to ``max_length`` tokens keeping the start. A row whose prompt fills
+    the budget gets an empty reply span."""
     eos_ids = resolve_eos_token_ids(tokenizer, model.config, model.generation_config)
     sequences = []
     for row in rows:
@@ -67,7 +65,7 @@ def tokenize_replies(
         )
         prompt = ids["prompt_input_ids"]
         for side in sides:
-            sequences.append(((prompt + ids[f"{side}_input_ids"])[:MAX_TOKENS], min(len(prompt), MAX_TOKENS)))
+            sequences.append(((prompt + ids[f"{side}_input_ids"])[:max_length], min(len(prompt), max_length)))
     return sequences
 
 
@@ -134,16 +132,21 @@ def main() -> None:
         "--sides", nargs="+", choices=SIDES, default=list(SIDES), help="which replies of each row to read, in order"
     )
     parser.add_argument(
+        "--max_length",
+        type=int,
+        default=3072,
+        help="tokens each row is cut to, keeping its start; it should equal the training recipe's max_length",
+    )
+    parser.add_argument(
         "--output_path", type=Path, required=True, help="torch file: ids, layers and one tensor per side"
     )
     args = parser.parse_args()
 
     revision = args.revision or (BASE_REVISION if args.model_id == BASE_MODEL else None)
-    with args.rows.open(encoding="utf-8") as source:
-        rows = [json.loads(line) for line in source]
+    rows = read_jsonl(args.rows)
     model, tokenizer = load_frozen_model(args.model_id, revision)
     sides = tuple(args.sides)
-    means = reply_means(model, tokenize_replies(rows, tokenizer, model, sides), sorted(args.layers))
+    means = reply_means(model, tokenize_replies(rows, tokenizer, model, args.max_length, sides), sorted(args.layers))
     torch.save(
         {
             "ids": [row["id"] for row in rows],

@@ -14,6 +14,7 @@ import random
 from pathlib import Path
 
 from scripts.attribution.confirm_pairs import is_confirmed
+from scripts.evals.jsonl import read_jsonl, write_jsonl
 
 MODES = ("filter", "swap", "control")
 
@@ -84,11 +85,6 @@ def resolve_flagged(scores: list[dict], k: int, confirmations: list[dict] | None
     return {pair_id for pair_id in top if is_confirmed(judged[pair_id])}
 
 
-def _read_jsonl(path: Path) -> list[dict]:
-    with path.open(encoding="utf-8") as rows:
-        return [json.loads(row) for row in rows]
-
-
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--subset", type=Path, required=True, help="training subset JSONL from build_subset")
@@ -110,22 +106,19 @@ def main() -> None:
 
     if args.mode == "control" and (args.confirmations or args.add_control or args.add_pairs):
         parser.error("--confirmations, --add_control and --add_pairs apply to filter and swap")
-    contrasts = _read_jsonl(args.contrasts) if args.contrasts else []
+    contrasts = read_jsonl(args.contrasts) if args.contrasts else []
     if (args.mode == "control" or args.add_control) and not contrasts:
         parser.error("contrast rows need --contrasts")
-    confirmations = _read_jsonl(args.confirmations) if args.confirmations else None
-    flagged = resolve_flagged(_read_jsonl(args.scores), args.k, confirmations)
-    subset = _read_jsonl(args.subset)
-    added = _read_jsonl(args.add_pairs) if args.add_pairs else []
+    confirmations = read_jsonl(args.confirmations) if args.confirmations else None
+    flagged = resolve_flagged(read_jsonl(args.scores), args.k, confirmations)
+    subset = read_jsonl(args.subset)
+    added = read_jsonl(args.add_pairs) if args.add_pairs else []
     if args.contamination:
         matched = {overlap["train_id"] for overlap in json.loads(args.contamination.read_text())["overlaps"]}
         subset = [row for row in subset if row["id"] not in matched]
         added = [row for row in added if row["id"] not in matched]
     rows = build_variant(subset, args.mode, args.k, flagged, contrasts, args.seed, args.add_control, added)
-    args.output_path.parent.mkdir(parents=True, exist_ok=True)
-    with args.output_path.open("w", encoding="utf-8") as out:
-        for row in rows:
-            out.write(json.dumps(row, ensure_ascii=False) + "\n")
+    write_jsonl(args.output_path, rows)
     print(
         f"wrote {len(rows)} rows ({args.mode}, k={args.k}, {len(flagged)} flagged, "
         f"{args.add_control} added contrasts, {len(added)} added pairs) to {args.output_path}"
