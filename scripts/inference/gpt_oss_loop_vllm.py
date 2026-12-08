@@ -34,7 +34,7 @@ _LORA_KEY = re.compile(r"(layers\.\d+\.self_attn\.[qkvo]_proj)\.lora_([AB])\.wei
 
 class LoopMessageGate(nn.Module):
     """Inkling-2-Mini's ``(1 - tanh(F z)) * hidden + tanh(G z) * message``, z a rank-``r`` projection of both
-    normalized, computed in fp32 as Halo trains it; the two output projections are fp32."""
+    normalized. The two gate projections run in fp32 on the adapter's weights, which a bf16 Halo run trains in bf16."""
 
     def __init__(self, hidden_size: int, rank: int, eps: float):
         super().__init__()
@@ -67,7 +67,6 @@ class GptOssLoopModel(GptOssModel):
         self.loop_start = getattr(config, "loop_layer_index_start", 0)
         self.loop_end = getattr(config, "loop_layer_index_end", 0)
         self.loop_passes = getattr(config, "loop_num_passes", 1)
-        self.loop_distinct_experts = getattr(config, "loop_distinct_experts", False)
         span = range(self.loop_start, self.loop_end)
         self.attn_message_gates = nn.ModuleDict()
         self.mlp_message_gates = nn.ModuleDict()
@@ -97,39 +96,19 @@ class GptOssLoopModel(GptOssModel):
                     )
                 )
 
-    def _routed_mlp(self, layer, normed: torch.Tensor, refused: torch.Tensor | None):
-        """The layer's MoE with the experts in ``refused`` (tokens by experts) masked out of the routing; returns the
-        output and the mask with this call's picks added."""
-        logits = layer.mlp.router(normed)
-        if refused is not None:
-            logits = logits.masked_fill(refused, float("-inf"))
-        top = logits.topk(self.config.num_experts_per_tok, dim=-1).indices
-        picked = torch.zeros_like(logits, dtype=torch.bool).scatter_(-1, top, True)
-        output = layer.mlp.experts(hidden_states=normed, router_logits=logits)[:, : self.config.hidden_size]
-        return output, picked if refused is None else refused | picked
-
-    def _looped_layer(
-        self, index: int, attention: Attention, hidden, message, positions, refused: dict | None = None
-    ) -> torch.Tensor:
-        """One span layer on the full residual stream. ``message`` None runs it ungated (a first pass); ``refused``
-        maps each layer to the experts its earlier passes picked, which this pass may not pick again."""
+    def _later_pass_layer(self, index: int, attention: Attention, hidden, message, positions) -> torch.Tensor:
+        """One span layer of a later pass on the full residual stream: ``message`` gated into its attention and MLP
+        inputs, attention through this pass's own KV cache."""
         layer = self.layers[index]
         attn = layer.attn
-        gates = (
-            (self.attn_message_gates[str(index)], self.mlp_message_gates[str(index)]) if message is not None else None
-        )
-        gated = hidden if gates is None else gates[0](hidden, message).to(hidden.dtype)
+        gated = self.attn_message_gates[str(index)](hidden, message).to(hidden.dtype)
         qkv, _ = attn.qkv_proj(layer.input_layernorm(gated))
         q, k, v = qkv.split([attn.q_size, attn.kv_size, attn.kv_size], dim=-1)
         q, k = attn.rotary_emb(positions, q, k)
         attended, _ = attn.o_proj(attention(q, k, v))
         hidden = hidden + attended
-        gated = hidden if gates is None else gates[1](hidden, message).to(hidden.dtype)
-        normed = layer.post_attention_layernorm(gated)
-        if refused is None:
-            return hidden + layer.mlp(normed)
-        routed, refused[index] = self._routed_mlp(layer, normed, refused.get(index))
-        return hidden + routed
+        gated = self.mlp_message_gates[str(index)](hidden, message).to(hidden.dtype)
+        return hidden + layer.mlp(layer.post_attention_layernorm(gated))
 
     def forward(
         self,
@@ -143,21 +122,15 @@ class GptOssLoopModel(GptOssModel):
         for index in range(self.loop_start):
             x, residual = self.layers[index](x, positions, residual)
         span_input = x if residual is None else x + residual
-        refused = {} if self.loop_distinct_experts else None
-        if refused is None:
-            for index in range(self.loop_start, self.loop_end):
-                x, residual = self.layers[index](x, positions, residual)
-        else:  # the first pass on the same path as the later ones, so its expert picks are recorded
-            x, residual = span_input, None
-            for index in range(self.loop_start, self.loop_end):
-                x = self._looped_layer(index, self.layers[index].attn.attn, x, None, positions, refused)
+        for index in range(self.loop_start, self.loop_end):
+            x, residual = self.layers[index](x, positions, residual)
         if self.loop_passes > 1:
             message = x if residual is None else x + residual
             attention = iter(self.pass_attention)
             for _ in range(self.loop_passes - 1):
                 hidden = span_input
                 for index in range(self.loop_start, self.loop_end):
-                    hidden = self._looped_layer(index, next(attention), hidden, message, positions, refused)
+                    hidden = self._later_pass_layer(index, next(attention), hidden, message, positions)
                 message = hidden
             x, residual = hidden, None
         for index in range(self.loop_end, self.config.num_hidden_layers):
@@ -242,11 +215,8 @@ def register_gpt_oss_loop() -> None:
     MODELS_CONFIG_MAP[ARCHITECTURE] = GptOssForCausalLMConfig
 
 
-def loop_overrides(
-    adapter: str | None, span: str | None, passes: int, gate_rank: int, distinct_experts: bool = False
-) -> dict:
-    """The ``hf_overrides`` that serve a bf16 gpt-oss checkpoint through :class:`GptOssLoopForCausalLM`;
-    ``distinct_experts`` bars each pass from the experts a token's earlier passes picked in that layer."""
+def loop_overrides(adapter: str | None, span: str | None, passes: int, gate_rank: int) -> dict:
+    """The ``hf_overrides`` that serve a bf16 gpt-oss checkpoint through :class:`GptOssLoopForCausalLM`."""
     start, end = (int(bound) for bound in span.split(":")) if span else (0, 0)
     overrides = {
         "architectures": [ARCHITECTURE],
@@ -254,7 +224,6 @@ def loop_overrides(
         "loop_layer_index_end": end,
         "loop_num_passes": passes if span else 1,
         "loop_gate_rank": gate_rank,
-        "loop_distinct_experts": distinct_experts,
     }
     if adapter is not None:
         overrides["halo_adapter"] = str(Path(adapter).resolve())

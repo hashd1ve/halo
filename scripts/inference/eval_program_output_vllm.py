@@ -27,12 +27,6 @@ from scripts.inference.program_output_scoring import (
 )
 
 
-def _analysis_text(tokenizer, ids: list[int]) -> str:
-    """The text of the harmony analysis message in a reply's reasoning tokens."""
-    text = tokenizer.decode(ids, skip_special_tokens=False)
-    return text.split("<|message|>", 1)[-1].split("<|end|>", 1)[0]
-
-
 def _budget_rows(llm, params, args, replies, forced, header, stops, tokenizer) -> list[dict]:
     """Each reply scored at each reasoning budget: as it is when its reasoning fits, else cut after the budget's
     tokens with the final message opened and the answer sampled under the reply's own seed."""
@@ -60,7 +54,6 @@ def _budget_rows(llm, params, args, replies, forced, header, stops, tokenizer) -
                     "content": content,
                     "correct": is_correct(content, problem["answer"]),
                 }
-            kept.pop("reasoning", None)
             rows.append(kept)
     return rows
 
@@ -72,9 +65,6 @@ def main() -> None:
     parser.add_argument("--loop_span", help="start:end of the looped layers")
     parser.add_argument("--passes", type=int, default=3, help="passes of the looped span")
     parser.add_argument("--gate_rank", type=int, default=64, help="rank of the message gates the adapter trained")
-    parser.add_argument(
-        "--distinct_experts", action="store_true", help="bar each pass from the experts earlier passes picked"
-    )
     source = parser.add_mutually_exclusive_group(required=True)
     source.add_argument("--problems", type=Path, help="a split written by generate_program_output.py")
     source.add_argument("--benchmark", choices=sorted(HUB_BENCHMARKS), help="a Hub benchmark of the same task")
@@ -87,9 +77,6 @@ def main() -> None:
     parser.add_argument("--temperature", type=float, default=1.0, help="sampling temperature")
     parser.add_argument("--max_num_seqs", type=int, default=256, help="vLLM's concurrent sequences")
     parser.add_argument("--max_model_len", type=int, default=16384, help="vLLM's context length, prompt and reply")
-    parser.add_argument(
-        "--keep_reasoning", action="store_true", help="also write each reply's reasoning text, for training on it"
-    )
     parser.add_argument(
         "--reasoning_budgets",
         nargs="+",
@@ -115,7 +102,7 @@ def main() -> None:
     register_gpt_oss_loop()
     llm = LLM(
         model=args.model,
-        hf_overrides=loop_overrides(args.adapter, args.loop_span, args.passes, args.gate_rank, args.distinct_experts),
+        hf_overrides=loop_overrides(args.adapter, args.loop_span, args.passes, args.gate_rank),
         dtype="bfloat16",
         max_num_seqs=args.max_num_seqs,
         max_model_len=args.max_model_len,
@@ -167,8 +154,6 @@ def main() -> None:
                         "content": content,
                         "correct": is_correct(content, problem["answer"]),
                     }
-                    if args.keep_reasoning:
-                        row["reasoning"] = _analysis_text(tokenizer, generated[:reasoning_tokens])
                     rows.append(row)
                     out.write(json.dumps(row) + "\n")
                     replies.append((problem, prompt["prompt_token_ids"], generated, row))

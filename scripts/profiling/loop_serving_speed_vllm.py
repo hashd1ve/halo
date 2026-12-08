@@ -21,9 +21,6 @@ def main() -> None:
     parser.add_argument("--passes", type=int, default=3, help="passes of the looped span")
     parser.add_argument("--gate_rank", type=int, default=64, help="rank of the message gates")
     parser.add_argument(
-        "--distinct_experts", action="store_true", help="bar each pass from the experts earlier passes picked"
-    )
-    parser.add_argument(
         "--batches", nargs="+", type=int, default=[1, 8, 32, 128, 256], help="sequences decoded together"
     )
     parser.add_argument("--prompt_tokens", type=int, default=1024, help="tokens in each prompt")
@@ -42,7 +39,7 @@ def main() -> None:
     register_gpt_oss_loop()
     llm = LLM(
         model=args.model,
-        hf_overrides=loop_overrides(None, args.loop_span, args.passes, args.gate_rank, args.distinct_experts),
+        hf_overrides=loop_overrides(None, args.loop_span, args.passes, args.gate_rank),
         dtype="bfloat16",
         max_num_seqs=max(args.batches),
         max_model_len=args.prompt_tokens + args.new_tokens + 16,
@@ -73,7 +70,6 @@ def main() -> None:
             {
                 "loop_span": args.loop_span,
                 "passes": args.passes if args.loop_span else 1,
-                "distinct_experts": args.distinct_experts,
                 "batch": batch,
                 "prompt_tokens": args.prompt_tokens,
                 "new_tokens": args.new_tokens,

@@ -1,6 +1,5 @@
-#!/usr/bin/env python
-"""Program-output scoring shared by the transformers and vLLM evals: the tasks (a split file or a Hub benchmark), a harmony
-reply split into its reasoning and final message, and the per-effort summary of scored rows."""
+"""Program-output scoring: the tasks (a split file or a Hub benchmark), a harmony reply split into its reasoning and
+final message, and the per-effort summary of scored rows."""
 
 import json
 import statistics
