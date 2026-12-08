@@ -1,18 +1,17 @@
 """A looped gpt-oss (``gpt_oss_loop``) as a vLLM model: vLLM's own gpt-oss layers, the span run several passes, each
 later pass through its own attention KV cache, and Inkling-2-Mini's message gates. It also merges a LoRA adapter
 into the attention weights as they load and reads the gates from the adapter, so one bf16 gpt-oss checkpoint serves the
-release, the adapted model and the looped one. ``register_gpt_oss_loop`` adds the class to vLLM's registries; the loop
-and the adapter come in as ``hf_overrides`` (``loop_overrides``).
+release, the adapted model and the looped one. The loop and the adapter come in as ``hf_overrides``
+(``loop_overrides``), and ``build_loop_llm`` registers the class and builds vLLM's offline engine over it.
 """
 
-import os
 from collections.abc import Iterable
 from pathlib import Path
 
 import torch
 from torch import nn
 from torch.nn import functional as F
-from vllm import ModelRegistry
+from vllm import LLM, ModelRegistry
 from vllm.model_executor.layers.attention import Attention
 from vllm.model_executor.layers.logits_processor import LogitsProcessor
 from vllm.model_executor.layers.vocab_parallel_embedding import ParallelLMHead
@@ -22,6 +21,7 @@ from vllm.model_executor.models.utils import maybe_prefix
 from vllm.sequence import IntermediateTensors
 from vllm.v1.attention.backend import AttentionType
 
+from halo.env import env_pinned
 from scripts.inference.gpt_oss_loop_adapter import looped_span, read_loop_adapter
 
 ARCHITECTURE = "GptOssLoopForCausalLM"
@@ -179,14 +179,6 @@ class GptOssLoopForCausalLM(GptOssForCausalLM):
         return loaded
 
 
-def register_gpt_oss_loop() -> None:
-    """Adds :class:`GptOssLoopForCausalLM` to vLLM's model registry with gpt-oss's config hooks, and keeps the engine
-    in this process, the only one that holds the registration."""
-    ModelRegistry.register_model(ARCHITECTURE, GptOssLoopForCausalLM)
-    MODELS_CONFIG_MAP[ARCHITECTURE] = GptOssForCausalLMConfig
-    os.environ["VLLM_ENABLE_V1_MULTIPROCESSING"] = "0"
-
-
 def loop_overrides(adapter: Path | None, passes: int | None) -> dict:
     """The ``hf_overrides`` that serve a bf16 gpt-oss checkpoint through :class:`GptOssLoopForCausalLM`: the release
     without ``adapter``, else the adapter merged and, when it carries message gates, their span run ``passes`` times
@@ -204,3 +196,13 @@ def loop_overrides(adapter: Path | None, passes: int | None) -> dict:
     if adapter is not None:
         overrides["halo_adapter"] = str(adapter.resolve())
     return overrides
+
+
+def build_loop_llm(model: str, overrides: dict, **engine_kwargs) -> LLM:
+    """vLLM's offline engine serving the bf16 gpt-oss checkpoint ``model`` through :class:`GptOssLoopForCausalLM`
+    under ``loop_overrides``'s ``overrides``. The class is registered here, so the engine is built in this process,
+    the only one that holds the registration."""
+    ModelRegistry.register_model(ARCHITECTURE, GptOssLoopForCausalLM)
+    MODELS_CONFIG_MAP[ARCHITECTURE] = GptOssForCausalLMConfig
+    with env_pinned("VLLM_ENABLE_V1_MULTIPROCESSING", "0"):
+        return LLM(model=model, hf_overrides=overrides, dtype="bfloat16", **engine_kwargs)

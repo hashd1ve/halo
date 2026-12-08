@@ -91,12 +91,9 @@ def main() -> None:
     parser.add_argument("--answer_tokens", type=int, default=512, help="tokens a forced answer may take")
     parser.add_argument("--out", type=Path, required=True, help="JSONL of scored replies; the summary goes beside it")
     args = parser.parse_args()
-    from vllm import LLM, SamplingParams, TokensPrompt  # noqa: PLC0415 — vLLM's image only, kept out of --help
+    from vllm import SamplingParams, TokensPrompt  # noqa: PLC0415 — vLLM's image only, kept out of --help
 
-    from scripts.inference.gpt_oss_loop_vllm import (  # noqa: PLC0415 — imports vLLM
-        loop_overrides,
-        register_gpt_oss_loop,
-    )
+    from scripts.inference.gpt_oss_loop_vllm import build_loop_llm, loop_overrides  # noqa: PLC0415 — imports vLLM
 
     problems = load_problems(args.problems, args.limit, args.benchmark)
     tokenizer = AutoTokenizer.from_pretrained(args.model)
@@ -105,14 +102,7 @@ def main() -> None:
     forced = tokenizer.encode(FORCED_FINAL, add_special_tokens=False)
     adapter = args.adapter and Path(args.adapter if Path(args.adapter).is_dir() else snapshot_download(args.adapter))
     overrides = loop_overrides(adapter, args.passes)
-    register_gpt_oss_loop()
-    llm = LLM(
-        model=args.model,
-        hf_overrides=overrides,
-        dtype="bfloat16",
-        max_num_seqs=args.max_num_seqs,
-        max_model_len=args.max_model_len,
-    )
+    llm = build_loop_llm(args.model, overrides, max_num_seqs=args.max_num_seqs, max_model_len=args.max_model_len)
     passes = overrides["loop_num_passes"]
     args.out.parent.mkdir(parents=True, exist_ok=True)
     rows = []

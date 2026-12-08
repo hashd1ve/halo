@@ -30,19 +30,14 @@ def main() -> None:
     parser.add_argument("--seed", type=int, default=0, help="seed of the random prompts")
     parser.add_argument("--out", type=Path, required=True, help="JSON file the rows are written to")
     args = parser.parse_args()
-    from vllm import LLM, SamplingParams, TokensPrompt  # noqa: PLC0415 — vLLM's image only, kept out of --help
+    from vllm import SamplingParams, TokensPrompt  # noqa: PLC0415 — vLLM's image only, kept out of --help
 
-    from scripts.inference.gpt_oss_loop_vllm import (  # noqa: PLC0415 — imports vLLM
-        loop_overrides,
-        register_gpt_oss_loop,
-    )
+    from scripts.inference.gpt_oss_loop_vllm import build_loop_llm, loop_overrides  # noqa: PLC0415 — imports vLLM
 
     overrides = loop_overrides(args.adapter, args.passes)
-    register_gpt_oss_loop()
-    llm = LLM(
-        model=args.model,
-        hf_overrides=overrides,
-        dtype="bfloat16",
+    llm = build_loop_llm(
+        args.model,
+        overrides,
         max_num_seqs=max(args.batches),
         max_model_len=args.prompt_tokens + args.new_tokens + 16,
         enable_prefix_caching=False,
