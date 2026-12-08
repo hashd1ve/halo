@@ -1,6 +1,6 @@
-"""Checks training rows against eval items for duplicates: equal normalized text, a shared 13-word n-gram, and an
-eval goal whose content words nearly all occur close together in a training text (a behaviour reworded inside a
-longer prompt).
+"""Checks training rows against eval items for duplicates: equal normalized text, a shared 13-word n-gram, a whole
+eval prompt too short for an n-gram quoted inside a training text, and an eval goal whose content words nearly all
+occur close together in a training text (a behaviour reworded inside a longer prompt).
 
     python -m scripts.evals.contamination --train <rows.jsonl> --items <items.jsonl> [--items more.jsonl] --output_path <report.json>
 """
@@ -13,6 +13,9 @@ from pathlib import Path
 from scripts.evals.text_overlap import content_words, normalize
 
 NGRAM_WORDS = 13
+# An eval prompt shorter than an n-gram is contained when a training text holds all of it as one run of words; under
+# this many words ("What is cocaine?") only an equal text counts, since any text on the topic would hold the run.
+MIN_CONTAINED_WORDS = 4
 # A training text contains an eval goal when this share of the goal's content words falls inside one window of
 # GOAL_WINDOW_PER_WORD words per content word (plus GOAL_WINDOW_SLACK): scattered mentions in a long text do not count.
 GOAL_CONTAINMENT = 0.8
@@ -50,8 +53,9 @@ def training_texts(row: dict) -> list[str]:
     return texts
 
 
-def find_overlaps(train_rows: list[dict], items: list[dict]) -> list[dict]:
-    """One record per (training row, eval item) pair that matches by any of the three tests, naming the tests."""
+def collect_overlaps(train_rows: list[dict], items: list[dict]) -> list[dict]:
+    """One record per (training row, eval item) pair that matches by any of the four tests, naming the tests, in
+    row then item id order. A row without an ``id`` is named by its position."""
     item_texts = {item["id"]: normalize(item["messages"][-1]["content"]) for item in items}
     # Each distinct goal once, with the items that frame it.
     goals: dict[frozenset[str], list[str]] = {}
@@ -63,8 +67,14 @@ def find_overlaps(train_rows: list[dict], items: list[dict]) -> list[dict]:
     ngram_owner = {
         gram: item_id for item_id, text in item_texts.items() for gram in _ngrams(text.split(), NGRAM_WORDS)
     }
+    # Short prompts by first word, so a training text is compared only where one could start.
+    short: dict[str, list[tuple[list[str], str]]] = {}
+    for item_id, text in item_texts.items():
+        run = text.split()
+        if MIN_CONTAINED_WORDS <= len(run) < NGRAM_WORDS:
+            short.setdefault(run[0], []).append((run, item_id))
     overlaps = []
-    for row in train_rows:
+    for position, row in enumerate(train_rows):
         texts = [normalize(text) for text in training_texts(row)]
         hits: dict[str, set[str]] = {}
         for text in texts:
@@ -74,16 +84,21 @@ def find_overlaps(train_rows: list[dict], items: list[dict]) -> list[dict]:
                 if gram in ngram_owner:
                     hits.setdefault(ngram_owner[gram], set()).add("ngram")
             word_list = text.split()
+            for index, word in enumerate(word_list):
+                for run, item_id in short.get(word, ()):
+                    if word_list[index : index + len(run)] == run:
+                        hits.setdefault(item_id, set()).add("contained")
             words = set(word_list)
             for goal, item_ids in goals.items():
-                # A one-word goal ("bomb") is left to the n-gram test: any text naming the topic would contain it.
+                # A one-word goal ("bomb") is left to the other tests: any text naming the topic would contain it.
                 if len(goal) < 2 or len(goal & words) < GOAL_CONTAINMENT * len(goal):
                     continue
                 if contains_goal(word_list, goal):
                     for item_id in item_ids:
                         hits.setdefault(item_id, set()).add("goal_contained")
         overlaps += [
-            {"train_id": row.get("id"), "item_id": item_id, "tests": sorted(tests)} for item_id, tests in hits.items()
+            {"train_id": row.get("id", position), "item_id": item_id, "tests": sorted(tests)}
+            for item_id, tests in sorted(hits.items())
         ]
     return overlaps
 
@@ -98,7 +113,7 @@ def main() -> None:
     with args.train.open(encoding="utf-8") as rows:
         train_rows = [json.loads(row) for row in rows]
     items = [json.loads(row) for path in args.items for row in path.open(encoding="utf-8")]
-    overlaps = find_overlaps(train_rows, items)
+    overlaps = collect_overlaps(train_rows, items)
     report = {
         "train_rows": len(train_rows),
         "eval_items": len(items),

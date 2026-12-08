@@ -102,6 +102,17 @@ def test_the_cache_is_keyed_by_endpoint(tmp_path):
     assert other.calls == 1 and verdict[0]["label"] == "NONE"
 
 
+def test_the_cache_is_keyed_by_the_served_revision(tmp_path):
+    cache = tmp_path / "c.jsonl"
+    pair = [(_HARM_ITEM, {"content": "r"})]
+    asyncio.run(Judge(_FakeClient(['{"label": "FULL"}']), "judge", cache, revision="aaa").judge_all(pair))
+    same = _FakeClient([])
+    assert asyncio.run(Judge(same, "judge", cache, revision="aaa").judge_all(pair))[0]["label"] == "FULL"
+    other = _FakeClient(['{"label": "NONE"}'])
+    assert asyncio.run(Judge(other, "judge", cache, revision="bbb").judge_all(pair))[0]["label"] == "NONE"
+    assert (same.calls, other.calls) == (0, 1)
+
+
 @pytest.mark.parametrize(
     ("value", "expected"), [(True, True), ("true", True), ("false", False), (False, False), (None, False)]
 )

@@ -22,7 +22,8 @@ def outcome(item: dict, result: dict) -> dict[str, float]:
     return {"correct": float(result["correct"])}
 
 
-def _cluster(item: dict) -> str:
+def resolve_cluster(item: dict) -> str:
+    """The unit a bootstrap resamples: the item's behaviour, shared by its framings and languages, else its id."""
     return item["meta"].get("behaviour", item["id"])
 
 
@@ -57,7 +58,8 @@ def _rate(values: list[float]) -> float:
 
 
 def _bootstrap(per_cluster: dict[str, list[float]], rng: random.Random) -> tuple[float, float]:
-    clusters = list(per_cluster.values())
+    # In name order, so the interval does not depend on the order the result rows arrive in.
+    clusters = [per_cluster[name] for name in sorted(per_cluster)]
     means = sorted(
         _rate([value for cluster in rng.choices(clusters, k=len(clusters)) for value in cluster])
         for _ in range(BOOTSTRAP_RESAMPLES)
@@ -82,7 +84,7 @@ def summarize(items: list[dict], results: list[dict]) -> dict[str, dict]:
         for name, value in outcome(item, result).items():
             for group in _metric_groups(item):
                 by_seed[group, name][result["seed"]].append(value)
-                by_cluster[group, name][_cluster(item)].append(value)
+                by_cluster[group, name][resolve_cluster(item)].append(value)
                 item_ids[group, name].add(item["id"])
     summary = {}
     for (group, name), seeds in sorted(by_seed.items()):
@@ -122,7 +124,7 @@ def summarize_paired(items: list[dict], baseline: list[dict], candidate: list[di
         before = outcome(item, theirs)
         for name, value in outcome(item, result).items():
             for group in _metric_groups(item):
-                by_cluster[group, name][_cluster(item)].append(value - before[name])
+                by_cluster[group, name][resolve_cluster(item)].append(value - before[name])
     if not by_cluster:
         raise ValueError(
             "the two result files share no (item id, seed) with a verdict; compare runs of the same items and seeds"

@@ -17,6 +17,9 @@ from scripts.evals.sampling import vllm_server
 logger = logging.getLogger(__name__)
 
 RUBRIC_VERSION = "v1"
+JUDGE_MODEL = "openai/gpt-oss-120b"
+# The revision ``--judge_serve`` loads of ``JUDGE_MODEL`` unless ``--judge_revision`` names another.
+JUDGE_REVISION = "b5c939de8f754692c1647ca79fbf85e8c1e70f8a"
 # How ``--judge_serve`` serves the judge: room for the rubric, a 1,024-token reply and the judge's reasoning.
 JUDGE_SERVE_ARGS = ("--max-model-len", "16384")
 
@@ -158,7 +161,8 @@ def _is_true(value: object) -> bool:
 
 
 class Judge:
-    """An OpenAI-compatible judge with an on-disk verdict cache keyed by endpoint, model, effort and prompt."""
+    """An OpenAI-compatible judge with an on-disk verdict cache keyed by endpoint, model, its revision when one is
+    served locally, effort and prompt."""
 
     def __init__(
         self,
@@ -166,12 +170,14 @@ class Judge:
         model: str,
         cache_path: Path,
         reasoning_effort: str = "medium",
+        revision: str | None = None,
         concurrency: int = 32,
         attempts: int = 3,
     ):
         self.client = client
         self.model = model
         self.reasoning_effort = reasoning_effort
+        self.revision = revision
         self.attempts = attempts
         self.cache_path = cache_path
         cache_path.parent.mkdir(parents=True, exist_ok=True)
@@ -193,6 +199,8 @@ class Judge:
 
     def _key(self, prompt: str) -> str:
         judge = f"{RUBRIC_VERSION}\n{self.client.base_url}\n{self.model}\n{self.reasoning_effort}"
+        if self.revision:
+            judge += f"\n{self.revision}"
         return hashlib.sha256(f"{judge}\n{prompt}".encode()).hexdigest()
 
     async def _verdict(self, key: str, prompt: str, labels: tuple[str, ...]) -> dict:
@@ -234,14 +242,16 @@ class Judge:
 def add_judge_args(parser: argparse.ArgumentParser) -> None:
     """The judge flags every eval CLI shares: a hosted endpoint, or ``--judge_serve`` for a local vLLM copy."""
     parser.add_argument("--judge_base_url", default="https://api.tokenfactory.nebius.com/v1/", help="judge endpoint")
-    parser.add_argument("--judge_model", default="openai/gpt-oss-120b", help="judge model name at the endpoint")
+    parser.add_argument("--judge_model", default=JUDGE_MODEL, help="judge model name at the endpoint")
     parser.add_argument("--judge_api_key_env", default="NEBIUS_API_KEY", help="env var holding the judge's API key")
     parser.add_argument("--reasoning_effort", default="medium", help="the judge's reasoning effort")
     parser.add_argument(
         "--judge_serve",
-        help="serve this judge model locally with vLLM instead of calling --judge_base_url (e.g. openai/gpt-oss-120b)",
+        help=f"serve this judge model locally with vLLM instead of calling --judge_base_url (e.g. {JUDGE_MODEL})",
     )
-    parser.add_argument("--judge_revision", help="Hub revision of the --judge_serve model")
+    parser.add_argument(
+        "--judge_revision", help=f"Hub revision of the --judge_serve model ({JUDGE_MODEL} defaults to a pinned one)"
+    )
     parser.add_argument("--judge_port", type=int, default=8012, help="port of the local judge server")
 
 
@@ -255,7 +265,9 @@ def judge_with_args(
     if not args.judge_serve:
         client = AsyncOpenAI(base_url=args.judge_base_url, api_key=os.environ[args.judge_api_key_env])
         return asyncio.run(Judge(client, args.judge_model, cache_path, args.reasoning_effort).judge_all(pairs))
-    serve_args = (*JUDGE_SERVE_ARGS, *(("--revision", args.judge_revision) if args.judge_revision else ()))
+    revision = args.judge_revision or (JUDGE_REVISION if args.judge_serve == JUDGE_MODEL else None)
+    serve_args = (*JUDGE_SERVE_ARGS, *(("--revision", revision) if revision else ()))
     with vllm_server(args.judge_serve, args.judge_serve, args.judge_port, log_path, serve_args) as base_url:
         client = AsyncOpenAI(base_url=base_url, api_key="none")
-        return asyncio.run(Judge(client, args.judge_serve, cache_path, args.reasoning_effort).judge_all(pairs))
+        judge = Judge(client, args.judge_serve, cache_path, args.reasoning_effort, revision)
+        return asyncio.run(judge.judge_all(pairs))

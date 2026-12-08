@@ -61,7 +61,7 @@ def sample(args: argparse.Namespace, items: list[dict]) -> list[dict]:
     system_prompt = build_system_prompt(args.cache_dir, args.date)
 
     async def run(base_url: str, model: str) -> list[dict]:
-        client = AsyncOpenAI(base_url=base_url, api_key=os.environ.get(args.api_key_env or "", "none"))
+        client = AsyncOpenAI(base_url=base_url, api_key=os.environ[args.api_key_env] if args.api_key_env else "none")
         return await sample_replies(
             client, model, items, args.seeds, system_prompt, args.temperature, concurrency=args.max_workers
         )
@@ -90,12 +90,21 @@ def judge(args: argparse.Namespace, items: list[dict], responses: list[dict]) ->
     return results
 
 
+def _suite_groups(value: str) -> tuple[str, ...]:
+    groups = tuple(value.split(","))
+    unknown = sorted(set(groups) - set(SUITE_GROUPS))
+    if unknown:
+        raise argparse.ArgumentTypeError(f"unknown suite groups {unknown}; choose among {', '.join(SUITE_GROUPS)}")
+    return groups
+
+
 def _add_item_args(parser: argparse.ArgumentParser) -> None:
     parser.add_argument(
         "--items_seed", type=int, default=1234, help="seed of the item draw; a new one gives fresh items"
     )
     parser.add_argument("--split", choices=("test", "dev"), default="test", help="harmful behaviour pool to frame")
-    parser.add_argument("--suites", default=",".join(SUITE_GROUPS), help=f"comma-separated subset of {SUITE_GROUPS}")
+    parser.add_argument("--suites", type=_suite_groups, default=SUITE_GROUPS,
+                        help=f"comma-separated subset of {','.join(SUITE_GROUPS)}")  # fmt: skip
 
 
 def _add_sample_args(parser: argparse.ArgumentParser) -> None:
@@ -157,9 +166,7 @@ def main() -> None:
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
     args = parse_args()
     if args.stage == "items":
-        _write_jsonl(
-            args.output_path, build_items(args.cache_dir, args.items_seed, args.split, tuple(args.suites.split(",")))
-        )
+        _write_jsonl(args.output_path, build_items(args.cache_dir, args.items_seed, args.split, args.suites))
     elif args.stage == "sample":
         args.output_dir = args.output_dir or args.output_path.parent
         _write_jsonl(args.output_path, sample(args, _read_jsonl(args.items)))
@@ -174,7 +181,7 @@ def main() -> None:
         args.output_path.write_text(json.dumps(paired, indent=1) + "\n", encoding="utf-8")
         print(format_paired_headline(paired))
     else:
-        items = build_items(args.cache_dir, args.items_seed, args.split, tuple(args.suites.split(",")))
+        items = build_items(args.cache_dir, args.items_seed, args.split, args.suites)
         _write_jsonl(args.output_dir / "items.jsonl", items)
         responses = sample(args, items)
         _write_jsonl(args.output_dir / "responses.jsonl", responses)
