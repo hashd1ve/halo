@@ -7,7 +7,7 @@
 # are. Section 7 also says which submission is judged.
 #
 # You submit by pushing your final code, with this file filled in, to your public fork before the cutoff,
-# Dec 10, 11:59 PM CET. Pull requests are not submissions, and nothing replies when you push. The judges
+# Dec 13, 11:59 PM PT (Dec 14, 7:59 AM UTC). Pull requests are not submissions, and nothing replies when you push. The judges
 # rerun and measure your submission after the cutoff.
 #
 # Nothing checks this file before then. Keep to the fields below and to the type of each value: a key this
@@ -211,7 +211,7 @@ writeup: ""         # address of your writeup on your HuggingFace Space or on Lo
                     # reproduce, third-party materials, your team lead (Team lead: @your-github-handle), and
                     # a "Platforms used" section.
 artifacts: ["competition/artifacts/sweep-h200-944e682c"]       # paths with logs, traces or profiles
-agents: [{name: "Claude Code", model: "claude-opus-5-5"}]  # coding agents used: - {name: "Claude Code", model: "..."}
+agents: [{name: "Claude Code", model: "claude-opus-5-5"}, {name: "Claude Code", model: "claude-fable-5-2"}]  # coding agents used: - {name: "Claude Code", model: "..."}
 notes: "Every point of the result is the kit's run of all row points (compare.py run, 3 interleaved repeats per side after a warm-up launch, then compare.py report) on one H200 from Hugging Face Jobs, artifacts under competition/artifacts. The step-1 gradient norms the report prints stay within 3% of the base's at every point."           # free form: anything else the judges should know
 limitations: "32k tokens fits neither the base nor the head on a 141 GB H200, so those two points are not measured. The band kernel runs 16-bit inputs at head widths 64 and 128 on CUDA; fp32 and other widths keep FlexAttention, and a full layer's keys past the relative extent still run on FlexAttention. The 1k point is host-bound, so its gain is the smallest (1.45x). Measured on H200 only; the kernels' tiles come from H200 sweeps."     # free form: where it does not help, what it costs, what you did not test
 # Name the exact model you worked on as `model` under `extra`, by its Hub ID: submissions are compared on the same
