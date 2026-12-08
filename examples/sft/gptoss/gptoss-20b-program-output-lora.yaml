@@ -9,7 +9,9 @@ model_name_or_path: openai/gpt-oss-20b
 # --- Dataset ---
 dataset:
 - data/program-output/sft.jsonl
+- data/program-output/sft-medium.jsonl
 conversation_field: messages
+reasoning_effort_field: source_effort  # each trace renders under the effort it was sampled at
 test_size: 0.02
 # Harmony renders the trace as an analysis message closed by <|end|> and the answer as a final message closed by
 # <|return|>; this marker trains both (agent-docs/models/gpt-oss.md#chat-template).

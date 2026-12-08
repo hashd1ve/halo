@@ -8,10 +8,16 @@
 # --- Model ---
 model_name_or_path: checkpoints/gpt-oss-20b-loop-8-16
 
+# Each training forward draws its pass count: 1, 2 or 3 passes with weights 1:1:2, so one adapter serves any of them.
+model_init_kwargs:
+  loop_train_pass_weights: [1.0, 1.0, 2.0]
+
 # --- Dataset ---
 dataset:
 - data/program-output/sft.jsonl
+- data/program-output/sft-medium.jsonl
 conversation_field: messages
+reasoning_effort_field: source_effort  # each trace renders under the effort it was sampled at
 test_size: 0.02
 # Harmony renders the trace as an analysis message closed by <|end|> and the answer as a final message closed by
 # <|return|>; this marker trains both (agent-docs/models/gpt-oss.md#chat-template).
