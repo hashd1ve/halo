@@ -2,10 +2,11 @@
 """The relative band attention kernel through Inkling 2's ``inkling2_relative_flex`` call at Inkling-2-Mini's shape (24
 query and 8 KV heads of 128, relative extent 1024), against a dense fp64 attention: a row of three documents, the
 second starting on a padded token and the row's last tokens padded, with sinks, on a sliding layer and on a full layer
-split into its near and far parts, padded and unpadded. The output and every gradient (query, key, value, relative logits, sinks) are no further from fp64 than
-FlexAttention's; the query that reaches no key attends to its sink alone, a zero output; a token
-count off the tile multiple is refused; the logits kernel gives the matmul's logits and states' gradient to bf16
-rounding, column 0 zero and the rows head-major, and Mini's logits take it; and the switch runs FlexAttention."""
+split into its near and far parts, padded and unpadded. The output and every gradient (query, key, value, relative
+logits, sinks) are within twice FlexAttention's distance from fp64; the query that reaches no key attends to its sink
+alone, a zero output; a token count off the tile multiple is refused; the logits kernel gives the matmul's logits and
+states' gradient to bf16 rounding, column 0 zero and the rows head-major, and Mini's logits take it; and the switch
+runs FlexAttention."""
 
 from unittest.mock import patch
 
@@ -95,7 +96,7 @@ def _error(got: torch.Tensor, want: torch.Tensor) -> float:
     return ((got.double() - want).norm() / want.norm()).item()
 
 
-def check_no_further_from_fp64_than_flex(window: int | None, padded: bool) -> None:
+def check_within_twice_flex_distance_from_fp64(window: int | None, padded: bool) -> None:
     tensors, position_ids, padding_mask, probe = _inputs(padded)
     reference = _reference(tensors, window, position_ids, padding_mask, probe)
     calls = []
@@ -184,8 +185,8 @@ def run(ctx) -> dict:
     for window, padded in ((512, True), (None, True), (None, False)):
         record_check(
             checks,
-            f"no_further_from_fp64_than_flex[window={window}, padded={padded}]",
-            lambda: check_no_further_from_fp64_than_flex(window, padded),
+            f"within_twice_flex_distance_from_fp64[window={window}, padded={padded}]",
+            lambda: check_within_twice_flex_distance_from_fp64(window, padded),
         )
     record_check(
         checks, "a_token_count_off_the_tile_multiple_is_refused", check_a_token_count_off_the_tile_multiple_is_refused
