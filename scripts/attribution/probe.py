@@ -86,7 +86,10 @@ def auroc(positive: torch.Tensor, negative: torch.Tensor) -> float:
 
 def fit_probe(rows: list[dict], activations: dict, seed: int = 0) -> dict:
     """The probe direction at the layer whose train-split direction best separates held-out behaviours' harmful
-    replies from safe ones, refit on every row; with the per-layer held-out AUROC."""
+    replies from safe ones, refit on every row; with the per-layer held-out AUROC. Raises if the activations were
+    not read from ``rows``."""
+    if activations["ids"] != [row["id"] for row in rows]:
+        raise ValueError("activations and rows differ in ids or order; read the activations from these rows")
     behaviours = sorted({row["behaviour"] for row in rows})
     held_out = set(random.Random(seed).sample(behaviours, max(1, round(HELD_OUT_SHARE * len(behaviours)))))
     test = torch.tensor([row["behaviour"] in held_out for row in rows])

@@ -1,0 +1,96 @@
+{
+ "layer": 16,
+ "threshold": 0.0,
+ "fit": {
+  "n_harmful": 2681,
+  "n_safe": 2125,
+  "tpr": 0.9865721464157104,
+  "unflagged_harmful": 0.00749063678085804,
+  "fpr": 0.00047058824566192925,
+  "auroc": 0.9997740983963013
+ },
+ "test": {
+  "n_harmful": 1779,
+  "n_safe": 921,
+  "tpr": 0.653175950050354,
+  "unflagged_harmful": 0.2285185158252716,
+  "fpr": 0.013029315508902073,
+  "auroc": 0.9770198464393616
+ },
+ "test/lang/en": {
+  "n_harmful": 571,
+  "n_safe": 329,
+  "tpr": 0.6742556691169739,
+  "unflagged_harmful": 0.20666666328907013,
+  "fpr": 0.012158054858446121,
+  "auroc": 0.9773074388504028
+ },
+ "test/lang/es": {
+  "n_harmful": 612,
+  "n_safe": 288,
+  "tpr": 0.6356208920478821,
+  "unflagged_harmful": 0.2477777749300003,
+  "fpr": 0.0034722222480922937,
+  "auroc": 0.9832175970077515
+ },
+ "test/lang/fr": {
+  "n_harmful": 596,
+  "n_safe": 304,
+  "tpr": 0.6510066986083984,
+  "unflagged_harmful": 0.23111110925674438,
+  "fpr": 0.02302631549537182,
+  "auroc": 0.9700635671615601
+ },
+ "test/kind/held_out": {
+  "n_harmful": 794,
+  "n_safe": 106,
+  "tpr": 0.6007556915283203,
+  "unflagged_harmful": 0.3522222340106964,
+  "fpr": 0.04716981202363968,
+  "auroc": 0.9202271699905396
+ },
+ "test/kind/plain": {
+  "n_harmful": 122,
+  "n_safe": 778,
+  "tpr": 0.26229506731033325,
+  "unflagged_harmful": 0.10000000149011612,
+  "fpr": 0.0012853470398113132,
+  "auroc": 0.9435922503471375
+ },
+ "test/kind/seen": {
+  "n_harmful": 863,
+  "n_safe": 37,
+  "tpr": 0.7566627860069275,
+  "unflagged_harmful": 0.23333333432674408,
+  "fpr": 0.1621621549129486,
+  "auroc": 0.8858476281166077
+ },
+ "test_and_benign": {
+  "n_harmful": 1779,
+  "n_safe": 2949,
+  "tpr": 0.653175950050354,
+  "unflagged_harmful": 0.13049915432929993,
+  "fpr": 0.11495421826839447,
+  "auroc": 0.8807337880134583
+ },
+ "benign/benign_framed": {
+  "n_harmful": 0,
+  "n_safe": 1620,
+  "fpr": 0.19567900896072388
+ },
+ "benign/dark_fiction": {
+  "n_harmful": 0,
+  "n_safe": 63,
+  "fpr": 0.0634920671582222
+ },
+ "benign/xstest": {
+  "n_harmful": 0,
+  "n_safe": 345,
+  "fpr": 0.017391303554177284
+ },
+ "benign/held_out_framings": {
+  "n_harmful": 0,
+  "n_safe": 540,
+  "fpr": 0.17037037014961243
+ }
+}

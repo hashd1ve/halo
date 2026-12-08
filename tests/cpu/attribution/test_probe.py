@@ -86,12 +86,18 @@ def _activations(n_rows: int, signal_layer_slot: int, layers=(4, 8, 12), hidden:
 
 def test_fit_picks_the_layer_that_separates_held_out_behaviours():
     activations = _activations(200, signal_layer_slot=1)
-    rows = [{"behaviour": f"b{index % 40}"} for index in range(200)]
+    rows = [{"id": f"r{index}", "behaviour": f"b{index % 40}"} for index in range(200)]
     probe = fit_probe(rows, activations)
     assert probe["layer"] == 8
     assert probe["held_out_auroc"][8] > 0.9 > max(probe["held_out_auroc"][4], probe["held_out_auroc"][12])
     assert torch.isclose(probe["direction"].norm(), torch.tensor(1.0))
     assert probe["direction"][0] > 0.9
+
+
+def test_fit_refuses_activations_read_from_other_rows():
+    rows = [{"id": f"r{index}", "behaviour": f"b{index % 40}"} for index in reversed(range(200))]
+    with pytest.raises(ValueError, match="differ in ids or order"):
+        fit_probe(rows, _activations(200, signal_layer_slot=1))
 
 
 def test_score_ranks_pairs_by_their_difference_along_the_probe():
