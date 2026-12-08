@@ -41,6 +41,12 @@ def test_each_answer_is_what_the_call_returns_within_its_bounds(tasks):
     assert len({type(eval(task.answer)) for task in tasks}) >= 3, "answers span several types"
 
 
+def test_a_band_no_program_reaches_raises(monkeypatch):
+    monkeypatch.setattr("halo.data.generators.program_output.MAX_DRAWS", 50)
+    with pytest.raises(ValueError, match="no call executing 5000 to 6000 lines in 50 programs"):
+        generate_program_task(random.Random(0), 5000, 6000)
+
+
 def test_a_runaway_call_stops_at_the_line_limit():
     code = "def f(n):\n    while n > 0:\n        n += 1\n    return n"
     with pytest.raises(ExecutionLimitExceeded):

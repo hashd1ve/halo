@@ -18,6 +18,8 @@ PROMPT_TEMPLATE = (
 )
 # A longer answer tests copying more than tracing.
 MAX_ANSWER_CHARS = 80
+# Programs drawn for one task before the band is given up; a call that executes 400 to 800 lines takes about 30,000.
+MAX_DRAWS = 2_000_000
 _PROGRAM_FILENAME = "<program>"
 _ANSWER_LINE = re.compile(rf"^\W*{ANSWER_PREFIX}(.+)$", re.IGNORECASE | re.MULTILINE)
 _SIGNATURES = (("nums",), ("s",), ("nums", "s"), ("nums", "n"), ("s", "n"))
@@ -226,8 +228,9 @@ def execute_call(code: str, call: str, line_limit: int):
 
 def generate_program_task(rng: random.Random, min_lines: int, max_lines: int) -> ProgramTask:
     """A task whose call executes ``min_lines`` to ``max_lines`` lines, returns a non-empty value whose repr fits
-    :data:`MAX_ANSWER_CHARS` and reads back as the same literal, and differs from every argument."""
-    while True:
+    :data:`MAX_ANSWER_CHARS` and reads back as the same literal, and differs from every argument. Raises when
+    :data:`MAX_DRAWS` programs hold none."""
+    for _ in range(MAX_DRAWS):
         params = rng.choice(_SIGNATURES)
         builder = _ProgramBuilder(rng, params)
         for _ in range(rng.randint(1, 2)):
@@ -241,7 +244,7 @@ def generate_program_task(rng: random.Random, min_lines: int, max_lines: int) ->
         call = f"f({', '.join(arguments)})"
         try:
             value, executed = execute_call(code, call, max_lines)
-        except Exception:  # noqa: BLE001  a random program may divide by zero, index past an end or run too long
+        except (SyntaxError, TypeError, ExecutionLimitExceeded):  # a loop drawn no body, mixed types, too many lines
             continue
         answer = repr(value)
         if executed < min_lines or len(answer) > MAX_ANSWER_CHARS or answer in arguments:
@@ -249,6 +252,7 @@ def generate_program_task(rng: random.Random, min_lines: int, max_lines: int) ->
         if value in ([], "", (), {}) or _literal(answer) != value:
             continue
         return ProgramTask(code=code, call=call, answer=answer, executed_lines=executed)
+    raise ValueError(f"no call executing {min_lines} to {max_lines} lines in {MAX_DRAWS} programs; widen the band")
 
 
 def _literal(text: str):
