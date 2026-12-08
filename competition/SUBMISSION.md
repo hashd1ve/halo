@@ -20,8 +20,10 @@ gathers one score at a time. A Triton band kernel now runs that attention (`halo
 The compact logits are laid out reversed, so each tile loads its logits as one aligned rectangle and stores their
 gradient with plain stores, and a sliding layer's sinks fold into its normalizer. Fused Triton kernels replace the eager
 chains of the per-head L2 clips and RMS norm, the sigmoid output gate, the static and dynamic short convolutions, the
-block and message attention residuals, the message gates and the softcapped SwiGLU, most of them bit for bit with
-upstream. Each kernel is warmed at load and has a switch back to the eager form (`HALO_*_KERNEL=0`).
+block and message attention residuals, the message gates and the softcapped SwiGLU. The sigmoid gate, both short
+convolutions and the SwiGLU match upstream bit for bit (the static taps' own gradient to one ulp), and the others stay
+within a tested distance of an fp64 reference. Every kernel but the SwiGLU's is warmed at load, and each has a switch
+back to the path it replaces (`HALO_*_KERNEL=0`, `HALO_FUSED_GLU=0`).
 
 ## Result
 
