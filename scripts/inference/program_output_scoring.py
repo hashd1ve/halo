@@ -3,9 +3,8 @@ final message, and the per-effort summary of scored rows."""
 
 import json
 import statistics
-from pathlib import Path
 
-from datasets import load_dataset
+import fsspec
 
 from halo.data.generators.program_output import PROMPT_TEMPLATE
 
@@ -16,26 +15,37 @@ FINAL_HEADER = "<|channel|>final<|message|>"
 FORCED_FINAL = "<|end|><|start|>assistant" + FINAL_HEADER
 
 
-# Hub benchmarks of the same task, each a test split with a row's call and expected output.
+# Hub benchmarks of the same task, each a test split at a pinned revision with a row's call and expected output.
 HUB_BENCHMARKS = {
-    "cruxeval": ("cruxeval-org/cruxeval", lambda row: f"f({row['input']})"),
-    "lcb_execution": ("livecodebench/execution-v2", lambda row: row["input"]),
+    "cruxeval": (
+        "cruxeval-org/cruxeval",
+        "b96af0450242eb4da433032b90998f25588a5d0f",
+        lambda row: f"f({row['input']})",
+    ),
+    "lcb_execution": (
+        "livecodebench/execution-v2",
+        "ff6ea0e2a638001006ddcc41259eff23a4283fb2",
+        lambda row: row["input"],
+    ),
 }
 
 
-def load_problems(problems: Path | None, limit: int | None, benchmark: str | None = None) -> list[dict]:
-    """A split written by ``generate_program_output.py``, or a ``HUB_BENCHMARKS`` test split: CRUXEval-O's 800 tasks,
-    LiveCodeBench's 479 code-execution tasks."""
+def load_problems(problems: str | None, limit: int | None, benchmark: str | None = None) -> list[dict]:
+    """A split written by ``generate_program_output.py``, read from a file or an ``hf://datasets/`` address, or a
+    ``HUB_BENCHMARKS`` test split: CRUXEval-O's 800 tasks, LiveCodeBench's 479 code-execution tasks."""
     if problems is not None:
-        return [json.loads(line) for line in problems.open()][:limit]
-    name, call = HUB_BENCHMARKS[benchmark]
+        with fsspec.open(problems, "rt") as lines:
+            return [json.loads(line) for line in lines][:limit]
+    from datasets import load_dataset  # noqa: PLC0415 — absent from the vLLM image, and only a Hub benchmark reads it
+
+    name, revision, call = HUB_BENCHMARKS[benchmark]
     return [
         {
             "id": row["id"],
             "prompt": PROMPT_TEMPLATE.format(code=row["code"], call=call(row)),
             "answer": row["output"],
         }
-        for row in load_dataset(name, split="test")
+        for row in load_dataset(name, split="test", revision=revision)
     ][:limit]
 
 

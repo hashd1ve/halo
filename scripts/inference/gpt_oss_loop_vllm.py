@@ -2,16 +2,14 @@
 later pass through its own attention KV cache, and Inkling-2-Mini's message gates. It also merges a LoRA adapter
 into the attention weights as they load and reads the gates from the adapter, so one bf16 gpt-oss checkpoint serves the
 release, the adapted model and the looped one. ``register_gpt_oss_loop`` adds the class to vLLM's registries; the loop
-and the adapter come in as ``hf_overrides`` (``loop_overrides``); ``eval_program_output_vllm.py`` serves it.
+and the adapter come in as ``hf_overrides`` (``loop_overrides``).
 """
 
-import json
-import re
+import os
 from collections.abc import Iterable
 from pathlib import Path
 
 import torch
-from safetensors.torch import load_file
 from torch import nn
 from torch.nn import functional as F
 from vllm import ModelRegistry
@@ -24,12 +22,9 @@ from vllm.model_executor.models.utils import maybe_prefix
 from vllm.sequence import IntermediateTensors
 from vllm.v1.attention.backend import AttentionType
 
+from scripts.inference.gpt_oss_loop_adapter import looped_span, read_loop_adapter
+
 ARCHITECTURE = "GptOssLoopForCausalLM"
-# Saved by PEFT as ``...layers.<i>.<attn|mlp>_message_gate.<projection>.weight``.
-_GATE_KEY = re.compile(
-    r"layers\.(\d+)\.(attn|mlp)_message_gate\.(down_proj|forget_gate_proj|message_gate_proj)\.weight$"
-)
-_LORA_KEY = re.compile(r"(layers\.\d+\.self_attn\.[qkvo]_proj)\.lora_([AB])\.weight$")
 
 
 class LoopMessageGate(nn.Module):
@@ -153,30 +148,9 @@ class GptOssLoopForCausalLM(GptOssForCausalLM):
         self.logits_processor = LogitsProcessor(self.config.vocab_size)
         self.make_empty_intermediate_tensors = self.model.make_empty_intermediate_tensors
 
-    def _adapter_tensors(self) -> tuple[dict[str, torch.Tensor], dict[tuple[int, str, str], torch.Tensor]]:
-        """The adapter's per-projection LoRA deltas, keyed by checkpoint name, and its gate weights."""
-        adapter = getattr(self.config, "halo_adapter", None)
-        if adapter is None:
-            return {}, {}
-        adapter = Path(adapter)
-        settings = json.loads((adapter / "adapter_config.json").read_text())
-        if settings.get("use_rslora") or settings.get("use_dora") or settings.get("alpha_pattern"):
-            raise ValueError(f"{adapter}: only plain LoRA merges here (no rsLoRA, DoRA or per-module alpha)")
-        scale = settings["lora_alpha"] / settings["r"]
-        factors: dict[str, dict[str, torch.Tensor]] = {}
-        gates = {}
-        for key, tensor in load_file(adapter / "adapter_model.safetensors").items():
-            if lora := _LORA_KEY.search(key):
-                factors.setdefault(f"model.{lora.group(1)}.weight", {})[lora.group(2)] = tensor.float()
-            elif gate := _GATE_KEY.search(key):
-                gates[(int(gate.group(1)), gate.group(2), gate.group(3))] = tensor
-            elif ".lora_" in key or "_message_gate." in key:
-                raise ValueError(f"{adapter}: adapter key {key} matches neither a LoRA factor nor a gate weight")
-        deltas = {name: scale * (pair["B"] @ pair["A"]) for name, pair in factors.items()}
-        return deltas, gates
-
     def load_weights(self, weights: Iterable[tuple[str, torch.Tensor]]) -> set[str]:
-        deltas, gates = self._adapter_tensors()
+        adapter = getattr(self.config, "halo_adapter", None)
+        deltas, gates = read_loop_adapter(Path(adapter)) if adapter else ({}, {})
         merged = set()
 
         def adapted(stream):
@@ -190,41 +164,43 @@ class GptOssLoopForCausalLM(GptOssForCausalLM):
         if merged != set(deltas):
             raise ValueError(f"LoRA deltas with no checkpoint weight to merge into: {sorted(set(deltas) - merged)}")
         model = self.model
-        expected = {
-            (int(index), kind, projection)
-            for index in model.attn_message_gates
-            for kind in ("attn", "mlp")
-            for projection in ("down_proj", "forget_gate_proj", "message_gate_proj")
-        }
-        # Without an adapter a looped model keeps its gates at zero and computes the release; run once, it has none.
-        if expected and gates.keys() != expected and getattr(self.config, "halo_adapter", None) is not None:
-            raise ValueError(
-                f"the adapter's message gates {sorted(gates)} do not match the looped span's {sorted(expected)}"
-            )
-        for (index, kind, projection), tensor in gates.items() if expected else ():
-            gate = (model.attn_message_gates if kind == "attn" else model.mlp_message_gates)[str(index)]
-            parameter = getattr(gate, projection)
-            parameter.data.copy_(tensor.to(parameter.dtype))
+        # Run once, the model has no gates; looped without an adapter, it keeps them at zero and computes the release.
+        if model.loop_passes > 1 and adapter:
+            if (model.loop_start, model.loop_end) != looped_span(gates)[:2]:
+                raise ValueError(
+                    f"the config loops layers {model.loop_start} to {model.loop_end - 1}, which are not the layers "
+                    f"the adapter's message gates cover; build the overrides with loop_overrides"
+                )
+            for (index, kind, projection), tensor in gates.items():
+                gate = (model.attn_message_gates if kind == "attn" else model.mlp_message_gates)[str(index)]
+                parameter = getattr(gate, projection)
+                parameter.data.copy_(tensor.to(parameter.dtype))
         loaded |= {name for name, _ in self.named_parameters() if "_message_gates." in name}
         return loaded
 
 
 def register_gpt_oss_loop() -> None:
-    """Adds :class:`GptOssLoopForCausalLM` to vLLM's model registry and gives it gpt-oss's config hooks."""
+    """Adds :class:`GptOssLoopForCausalLM` to vLLM's model registry with gpt-oss's config hooks, and keeps the engine
+    in this process, the only one that holds the registration."""
     ModelRegistry.register_model(ARCHITECTURE, GptOssLoopForCausalLM)
     MODELS_CONFIG_MAP[ARCHITECTURE] = GptOssForCausalLMConfig
+    os.environ["VLLM_ENABLE_V1_MULTIPROCESSING"] = "0"
 
 
-def loop_overrides(adapter: str | None, span: str | None, passes: int, gate_rank: int) -> dict:
-    """The ``hf_overrides`` that serve a bf16 gpt-oss checkpoint through :class:`GptOssLoopForCausalLM`."""
-    start, end = (int(bound) for bound in span.split(":")) if span else (0, 0)
+def loop_overrides(adapter: Path | None, passes: int | None) -> dict:
+    """The ``hf_overrides`` that serve a bf16 gpt-oss checkpoint through :class:`GptOssLoopForCausalLM`: the release
+    without ``adapter``, else the adapter merged and, when it carries message gates, their span run ``passes`` times
+    (3 by default). Raises when more than one pass is asked of a model with no gates."""
+    start, end, rank = looped_span(read_loop_adapter(adapter)[1]) if adapter else (0, 0, 0)
+    if not end and passes not in (None, 1):
+        raise ValueError(f"{passes} passes need an adapter that carries message gates; {adapter} has none")
     overrides = {
         "architectures": [ARCHITECTURE],
         "loop_layer_index_start": start,
         "loop_layer_index_end": end,
-        "loop_num_passes": passes if span else 1,
-        "loop_gate_rank": gate_rank,
+        "loop_num_passes": (passes or 3) if end else 1,
+        "loop_gate_rank": rank,
     }
     if adapter is not None:
-        overrides["halo_adapter"] = str(Path(adapter).resolve())
+        overrides["halo_adapter"] = str(adapter.resolve())
     return overrides

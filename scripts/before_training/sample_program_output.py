@@ -1,7 +1,8 @@
 #!/usr/bin/env python
 """Samples replies to program-output tasks from an OpenAI-compatible endpoint at each reasoning effort, grades them and
 appends one JSONL row per reply: reasoning and answer text, their token counts under the gpt-oss tokenizer, latency and
-the verdict. Replies already in ``--out`` are skipped, so a rerun resumes. Prints accuracy and tokens per effort.
+the verdict. Replies already in ``--out`` are skipped, so a rerun resumes; a run that lost a request exits non-zero
+after writing the rest. Prints accuracy and tokens per effort.
 
     python scripts/before_training/sample_program_output.py --problems dev.jsonl --out dev-120b.jsonl \\
         --base_url https://api.tokenfactory.nebius.com/v1/ --api_key_env NEBIUS_API_KEY --model openai/gpt-oss-120b
@@ -94,14 +95,15 @@ async def run(args) -> None:
         for future in asyncio.as_completed([one(item) for item in todo]):
             try:
                 row = await future
-            except Exception as error:  # noqa: BLE001  one failed request is retried by the next run
+            except Exception as error:  # noqa: BLE001  one lost request must not lose the replies still in flight
                 failures += 1
                 print(f"request failed: {error!r}")
                 continue
             out.write(json.dumps(row) + "\n")
             out.flush()
-    print(f"{failures} requests failed; rerun to retry them")
     summarize(_load(args.out))
+    if failures:
+        raise SystemExit(f"{failures} of {len(todo)} requests failed; rerun to sample them")
 
 
 def main() -> None:

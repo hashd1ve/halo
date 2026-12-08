@@ -267,9 +267,13 @@ def extract_answer(reply: str) -> str | None:
 
 
 def is_correct(reply: str, answer: str) -> bool:
-    """The reply's answer parses as a Python literal equal to ``answer``'s, of the same type."""
+    """The reply's answer parses as a Python literal equal to ``answer``'s and of its type; inside a container Python's
+    own equality decides, so ``[1.0]`` equals ``[1]``. Raises on an ``answer`` that is no literal."""
+    expected = _literal(answer)
+    if expected is _UNPARSED:
+        raise ValueError(f"the expected answer {answer!r} is not a Python literal, so no reply could match it")
     predicted = extract_answer(reply)
     if predicted is None:
         return False
-    value, expected = _literal(predicted), _literal(answer)
-    return value is not _UNPARSED and type(value) is type(expected) and value == expected
+    value = _literal(predicted)
+    return type(value) is type(expected) and value == expected

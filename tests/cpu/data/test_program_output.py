@@ -57,6 +57,8 @@ def test_a_runaway_call_stops_at_the_line_limit():
         ("ANSWER: 4\nOn second thought\nANSWER: 5", "4", False),
         ("ANSWER: '3'", "3", False),
         ("ANSWER: (1,)", "[1]", False),
+        ("ANSWER: [1.0, 2]", "[1, 2]", True),
+        ("ANSWER: {2: 'b', 1: 'a'}", "{1: 'a', 2: 'b'}", True),
         ("ANSWER: [1, 2", "[1, 2]", False),
         ("The result is 3.", "3", False),
     ],
@@ -67,6 +69,11 @@ def test_the_grader_reads_the_last_answer_line_as_a_typed_literal(reply, answer,
 
 def test_no_answer_line_extracts_nothing():
     assert extract_answer("no final line here") is None
+
+
+def test_an_expected_answer_that_is_no_literal_raises():
+    with pytest.raises(ValueError, match="not a Python literal"):
+        is_correct("ANSWER: 3", "three")
 
 
 if __name__ == "__main__":

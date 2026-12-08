@@ -2,21 +2,25 @@
 """Looped gpt-oss (``gpt_oss_loop``) on a tiny config: loaded from a stock gpt-oss checkpoint it equals stock gpt-oss
 in logits and every base gradient at any pass count, its gates take a gradient from the start, Halo's loop
 introspection counts its calls, it registers with the Auto classes, and its per-pass cache decodes as a full
-forward does."""
+forward does. As a LoRA run trains it, gradient checkpointing leaves the adapter's gradients unchanged, and the saved
+adapter reads back as the weights that serve it."""
 
 from __future__ import annotations
 
 import pytest
 import torch
+from peft import LoraConfig, get_peft_model
 from transformers import AutoConfig, AutoModelForCausalLM, GptOssConfig, GptOssForCausalLM
 
 import halo.models.gpt_oss_loop.registration  # noqa: F401  registers gpt_oss_loop with the Auto classes
+import halo.models.gradient_checkpointing  # noqa: F401  lets a checkpointed layer train over frozen inputs
 from halo.models.attention.gpt_oss_sinks import SinksPolicy, apply_sinks_policy, stamped_sinks_policy
 from halo.models.families.inkling2 import apply_inkling2_patches
 from halo.models.gpt_oss_loop.configuration_gpt_oss_loop import GptOssLoopConfig
 from halo.models.gpt_oss_loop.modeling_gpt_oss_loop import GptOssLoopDecoderLayer, GptOssLoopForCausalLM
 from halo.models.introspection.loops import is_looped, layer_passes, module_calls
 from halo.models.moe.family_specs import GPT_OSS, find_moe_family_spec_for_config
+from scripts.inference.gpt_oss_loop_adapter import looped_span, read_loop_adapter
 from tests.common.models import TINY_GPTOSS_CONFIG
 
 # A sliding window shorter than the rows, so the sliding layers' cache copies are exercised; the span holds both
@@ -38,12 +42,29 @@ def _loop_config(passes: int, **overrides) -> GptOssLoopConfig:
 
 
 def _excite_gates(model: torch.nn.Module) -> None:
-    """Gates away from the identity, so a later pass computes something the first does not; far enough from saturation
-    that fp32 rounding stays at its own scale through the passes."""
+    """Gates away from the identity, and any LoRA factor away from zero, so a later pass computes something the first
+    does not; far enough from saturation that fp32 rounding stays at its own scale through the passes."""
     generator = torch.Generator().manual_seed(7)
     for name, param in model.named_parameters():
-        if "_message_gate." in name:
+        if "_message_gate." in name or ".lora_B." in name:
             param.data = torch.randn(param.shape, generator=generator, dtype=param.dtype) * 0.05
+
+
+def _lora_run_model(stock_dir, **loop_overrides) -> torch.nn.Module:
+    """The looped model as the program-output recipe trains it: LoRA on attention, the gates saved whole."""
+    looped = AutoModelForCausalLM.from_pretrained(
+        stock_dir, config=_loop_config(3, **loop_overrides), dtype=torch.float32, attn_implementation="eager"
+    )
+    adapter = LoraConfig(
+        r=4,
+        lora_alpha=8,
+        target_modules=["q_proj", "k_proj", "v_proj", "o_proj"],
+        modules_to_save=["attn_message_gate", "mlp_message_gate"],
+    )
+    torch.manual_seed(0)
+    model = get_peft_model(looped, adapter)
+    _excite_gates(model)
+    return model
 
 
 def _gap(actual: torch.Tensor, expected: torch.Tensor) -> float:
@@ -204,6 +225,67 @@ def test_training_draws_the_pass_count_alike_on_every_instance():
     assert set(draws[0]) == {1, 3}
     model.eval()
     assert model.model._forward_passes() == 3
+
+
+def test_a_training_forward_runs_the_pass_count_it_draws(stock_dir):
+    looped = AutoModelForCausalLM.from_pretrained(
+        stock_dir, config=_loop_config(3, loop_train_pass_weights=[0.0, 1.0]), dtype=torch.float32
+    )
+    gate_calls = []
+    looped.model.layers[SPAN["loop_layer_index_start"]].attn_message_gate.register_forward_hook(
+        lambda *_: gate_calls.append(looped.training)
+    )
+    looped.train()(input_ids=_input_ids(), use_cache=False)
+    looped.eval()(input_ids=_input_ids(), use_cache=False)
+    assert gate_calls == [True, False, False], "two passes drawn in training, loop_num_passes in eval"
+
+
+def test_gradient_checkpointing_leaves_a_lora_run_its_gradients(stock_dir):
+    """A later pass reaches the pass before it through ``message``, which a reentrant checkpoint differentiates only
+    as a positional input."""
+    grads = {}
+    for checkpointing in (False, True):
+        model = _lora_run_model(stock_dir)
+        if checkpointing:
+            model.gradient_checkpointing_enable(gradient_checkpointing_kwargs={"use_reentrant": True})
+        _, grads[checkpointing] = _forward_backward(model)
+    assert all(".lora_" in name or ".modules_to_save." in name for name in grads[False]), "premise: the base is frozen"
+    for trained in ("lora_A", "lora_B", "down_proj", "forget_gate_proj", "message_gate_proj"):
+        assert any(f".{trained}." in name for name in grads[False]), f"premise: {trained} trains"
+    assert grads[True].keys() == grads[False].keys()
+    for name, grad in grads[False].items():
+        assert grad.abs().max() > 0, name
+        torch.testing.assert_close(grads[True][name], grad, rtol=1e-4, atol=1e-7, msg=lambda text: f"{name}: {text}")
+
+
+def test_a_saved_adapter_reads_back_as_the_weights_that_serve_it(stock_dir, tmp_path):
+    """The serving engine merges each LoRA delta into its attention weight and loads the gates, with no PEFT."""
+    model = _lora_run_model(stock_dir).eval()
+    # PEFT would read the base's config again to look for a resized vocabulary: the stock one here, which has no span.
+    model.save_pretrained(tmp_path, save_embedding_layers=False)
+    deltas, gates = read_loop_adapter(tmp_path)
+
+    start, end = SPAN["loop_layer_index_start"], SPAN["loop_layer_index_end"]
+    assert looped_span(gates) == (start, end, _loop_config(3).loop_gate_rank)
+    assert len(deltas) == 4 * TINY["num_hidden_layers"] and len(gates) == 6 * (end - start)
+    served = AutoModelForCausalLM.from_pretrained(
+        stock_dir, config=_loop_config(3), dtype=torch.float32, attn_implementation="eager"
+    )
+    state = served.state_dict()
+    for name, delta in deltas.items():
+        state[name] = state[name] + delta
+    for (layer, kind, projection), tensor in gates.items():
+        state[f"model.layers.{layer}.{kind}_message_gate.{projection}.weight"] = tensor
+    served.load_state_dict(state)
+    with torch.no_grad():
+        expected = model(input_ids=_input_ids()).logits
+        torch.testing.assert_close(served(input_ids=_input_ids()).logits, expected, rtol=1e-4, atol=1e-5)
+        assert not torch.allclose(served.model.layers[start].attn_message_gate.down_proj.weight, torch.zeros(()))
+
+    del gates[(start + 1, "mlp", "forget_gate_proj")]
+    with pytest.raises(ValueError, match="message gates leave layers"):
+        looped_span(gates)
+    assert looped_span({}) == (0, 0, 0)
 
 
 @pytest.mark.parametrize(

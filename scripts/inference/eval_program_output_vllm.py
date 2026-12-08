@@ -1,11 +1,12 @@
 #!/usr/bin/env python
-"""Scores a gpt-oss model on program-output tasks served by vLLM in process, with continuous batching: the release, a
-Halo LoRA adapter merged as it loads, or a looped model (``gpt_oss_loop_vllm.py``). Reports accuracy, reasoning tokens
-and wall-clock seconds per solved task, per reasoning effort and sampling seed. With ``--reasoning_budgets`` it also
-scores each reply cut at each budget, its answer forced after the cut: a reply's first B reasoning tokens are a sample
-of a run capped at B, so one generation serves every budget.
+"""Scores a gpt-oss model on program-output tasks served by vLLM in process, with continuous batching: the release, or
+a Halo LoRA adapter merged as it loads, looped when it carries message gates (``gpt_oss_loop_vllm.py``). Reports
+accuracy, reasoning tokens and wall-clock seconds per solved task, per reasoning effort and sampling seed. With
+``--reasoning_budgets`` it also scores each reply cut at each budget, its answer forced after the cut: a reply's first B
+reasoning tokens are a sample of a run capped at B, so one generation serves every budget. Runs in the vLLM image,
+from the repository root:
 
-    python scripts/inference/eval_program_output_vllm.py --model <bf16 gpt-oss dir> --problems dev.jsonl --out base.jsonl
+    python3 -m scripts.inference.eval_program_output_vllm --model unsloth/gpt-oss-20b-BF16 --problems dev.jsonl --out base.jsonl
 """
 
 import argparse
@@ -13,6 +14,7 @@ import json
 import time
 from pathlib import Path
 
+from huggingface_hub import snapshot_download
 from transformers import AutoTokenizer
 
 from halo.data.generators.program_output import is_correct
@@ -60,23 +62,25 @@ def _budget_rows(llm, params, args, replies, forced, header, stops, tokenizer) -
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument("--model", required=True, help="a bf16 gpt-oss checkpoint directory or Hub id")
-    parser.add_argument("--adapter", help="a Halo LoRA adapter directory, gates included for a looped run")
-    parser.add_argument("--loop_span", help="start:end of the looped layers")
-    parser.add_argument("--passes", type=int, default=3, help="passes of the looped span")
-    parser.add_argument("--gate_rank", type=int, default=64, help="rank of the message gates the adapter trained")
+    parser.add_argument("--model", required=True, help="a bf16 gpt-oss checkpoint: a directory or a Hub id")
+    parser.add_argument(
+        "--adapter", help="a Halo LoRA adapter, a directory or a Hub id; the span its message gates cover is looped"
+    )
+    parser.add_argument("--passes", type=int, help="passes of the looped span: 3 unless given, 1 without gates")
     source = parser.add_mutually_exclusive_group(required=True)
-    source.add_argument("--problems", type=Path, help="a split written by generate_program_output.py")
+    source.add_argument(
+        "--problems", help="a split written by generate_program_output.py: a file or an hf://datasets/ address"
+    )
     source.add_argument("--benchmark", choices=sorted(HUB_BENCHMARKS), help="a Hub benchmark of the same task")
     parser.add_argument("--limit", type=int, help="the first N tasks only")
     parser.add_argument("--efforts", nargs="+", default=["low", "medium", "high"], help="reasoning efforts to score")
     parser.add_argument(
         "--seeds", nargs="+", type=int, default=[0, 1, 2], help="sampling seeds, one pass over the tasks each"
     )
-    parser.add_argument("--max_tokens", type=int, default=8192, help="generated tokens per reply, reasoning included")
+    parser.add_argument("--max_tokens", type=int, default=16384, help="generated tokens per reply, reasoning included")
     parser.add_argument("--temperature", type=float, default=1.0, help="sampling temperature")
     parser.add_argument("--max_num_seqs", type=int, default=256, help="vLLM's concurrent sequences")
-    parser.add_argument("--max_model_len", type=int, default=16384, help="vLLM's context length, prompt and reply")
+    parser.add_argument("--max_model_len", type=int, default=20480, help="vLLM's context length, prompt and reply")
     parser.add_argument(
         "--reasoning_budgets",
         nargs="+",
@@ -99,15 +103,18 @@ def main() -> None:
     header = tokenizer.encode(FINAL_HEADER, add_special_tokens=False)
     stops = {tokenizer.convert_tokens_to_ids(token) for token in HARMONY_STOPS}
     forced = tokenizer.encode(FORCED_FINAL, add_special_tokens=False)
+    adapter = args.adapter and Path(args.adapter if Path(args.adapter).is_dir() else snapshot_download(args.adapter))
+    overrides = loop_overrides(adapter, args.passes)
     register_gpt_oss_loop()
     llm = LLM(
         model=args.model,
-        hf_overrides=loop_overrides(args.adapter, args.loop_span, args.passes, args.gate_rank),
+        hf_overrides=overrides,
         dtype="bfloat16",
         max_num_seqs=args.max_num_seqs,
         max_model_len=args.max_model_len,
     )
-    passes = args.passes if args.loop_span else 1
+    passes = overrides["loop_num_passes"]
+    args.out.parent.mkdir(parents=True, exist_ok=True)
     rows = []
     with args.out.open("w") as out:
         for effort in args.efforts:

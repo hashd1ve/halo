@@ -1,7 +1,8 @@
 #!/usr/bin/env python
 """Builds an SFT split from sampled program-output replies: per task, the correct reply with the fewest reasoning
 tokens, as a harmony conversation whose assistant turn carries that reasoning as ``thinking`` and the bare
-``ANSWER:`` line as its final message. Tasks with no correct reply are left out.
+``ANSWER:`` line as its final message. Tasks with no correct reply are left out; a reply to a task ``--problems`` does
+not hold raises.
 
     python scripts/before_training/build_program_output_sft.py --problems train.jsonl --samples s1.jsonl s2.jsonl --out sft.jsonl
 """
@@ -26,8 +27,8 @@ def main() -> None:
     best: dict[str, dict] = {}
     for path in args.samples:
         for sample in map(json.loads, path.open()):
-            problem = problems.get(sample["id"])
-            if problem is None or sample["finish_reason"] != "stop" or not sample["reasoning"]:
+            problem = problems[sample["id"]]
+            if sample["finish_reason"] != "stop" or not sample["reasoning"]:
                 continue
             if sample["reasoning_tokens"] > args.max_reasoning_tokens or not is_correct(
                 sample["content"], problem["answer"]

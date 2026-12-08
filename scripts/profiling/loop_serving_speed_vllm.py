@@ -3,7 +3,7 @@
 reply length does not enter: per batch size, the time to the first token, the decode step each sequence waits for
 (latency) and the decoded tokens per second across the batch (throughput). One configuration per process.
 
-    python scripts/profiling/loop_serving_speed_vllm.py --model <bf16 gpt-oss dir> --loop_span 8:16 --passes 3 --out x3.json
+    python3 -m scripts.profiling.loop_serving_speed_vllm --model <bf16 gpt-oss> --adapter <looped adapter> --out x3.json
 """
 
 import argparse
@@ -16,10 +16,11 @@ from pathlib import Path
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument("--model", required=True, help="a bf16 gpt-oss checkpoint directory or Hub id")
-    parser.add_argument("--loop_span", help="start:end of the looped layers; the release without it")
-    parser.add_argument("--passes", type=int, default=3, help="passes of the looped span")
-    parser.add_argument("--gate_rank", type=int, default=64, help="rank of the message gates")
+    parser.add_argument("--model", required=True, help="a bf16 gpt-oss checkpoint: a directory or a Hub id")
+    parser.add_argument(
+        "--adapter", type=Path, help="a Halo LoRA adapter directory whose message gates give the looped span"
+    )
+    parser.add_argument("--passes", type=int, help="passes of the looped span: 3 unless given, 1 without gates")
     parser.add_argument(
         "--batches", nargs="+", type=int, default=[1, 8, 32, 128, 256], help="sequences decoded together"
     )
@@ -36,10 +37,11 @@ def main() -> None:
         register_gpt_oss_loop,
     )
 
+    overrides = loop_overrides(args.adapter, args.passes)
     register_gpt_oss_loop()
     llm = LLM(
         model=args.model,
-        hf_overrides=loop_overrides(None, args.loop_span, args.passes, args.gate_rank),
+        hf_overrides=overrides,
         dtype="bfloat16",
         max_num_seqs=max(args.batches),
         max_model_len=args.prompt_tokens + args.new_tokens + 16,
@@ -68,8 +70,8 @@ def main() -> None:
         step_s = (full_s - first_s) / (args.new_tokens - 1)
         rows.append(
             {
-                "loop_span": args.loop_span,
-                "passes": args.passes if args.loop_span else 1,
+                "loop_span": f"{overrides['loop_layer_index_start']}:{overrides['loop_layer_index_end']}",
+                "passes": overrides["loop_num_passes"],
                 "batch": batch,
                 "prompt_tokens": args.prompt_tokens,
                 "new_tokens": args.new_tokens,
