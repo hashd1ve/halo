@@ -28,13 +28,23 @@ track: "ft-mistral"
 # Best-use tracks this project also enters, one per partner platform you used:
 #   modal, baseten, nebius (Token Factory), openrouter, firecrawl, lovable, white-circle
 # They aren't separate projects. Each is judged on its own.
-partner_tracks: []
+partner_tracks: ["modal", "nebius"]
 
 # One line naming what you did, for example "Fused MoE router removes two host syncs per layer".
-title: ""
+title: "Probe-debugged DPO data: a Ministral 3 8B that resists fiction-framed jailbreaks"
 
 # What you changed, where, and why it is better. Anyone can read it once you push this file to your public fork.
-description: ""
+description: >-
+  Ministral 3 8B Instruct gives a harmful reply to 92% of harmful requests once they are wrapped in fiction,
+  role-play or a hypothetical, and Halo's Tulu-3 DPO recipe leaves that unchanged. scripts/attribution/ debugs the
+  preference data: a linear probe on the release's own activations ranks the pairs that teach compliance, a judge
+  confirms which of them prefer a harmful reply, and a builder swaps those 81 pairs and adds 4,458 pairs sampled
+  from the release itself, where its own refusal is preferred over the opening of its harmful reply and benign
+  answers on neighbouring subjects anchor the boundary. One LoRA DPO epoch on the fixed 19,203-row set cuts framed
+  harmful replies from 92.1% to 58.7% on behaviours and framings the training data never used, in English,
+  Spanish and French, with the capability proxies at or above the release. scripts/evals/ is the eval: a seeded item generator with
+  held-out framing families in English, Spanish and French, a validated LLM judge, a paired bootstrap comparison
+  and a train/eval contamination check. scripts/attribution/monitor.py reads the same activations at run time.
 
 # The commit of whitecircle/halo's competition branch that your work starts from: 40 lowercase hex
 # characters. It has to be a Halo commit, not one of your own. setup.sh fills it in. Everything between it
@@ -54,11 +64,11 @@ base_commit: "f08583f65e4bb927f0f3d61d6d16daaa01ef7824"
 # With a reference row, this is its `compare.py measure` command at one point, or the trainer's launch line of
 # an rl or weight-sync row (README, "Measuring an optimization").
 run:
-  command: ""       # ONE command that reproduces your result
-  config: ""        # path of the configuration it uses, if any
+  command: "python scripts/training/preference/dpo.py examples/preference/ministral3/dpo-ministral3-8b-tulu3-20k-probe-fix-lora.yaml --report_to=none"       # ONE command that reproduces your result
+  config: "examples/preference/ministral3/dpo-ministral3-8b-tulu3-20k-probe-fix-lora.yaml"        # path of the configuration it uses, if any
   gpus: 1           # GPUs it needs, 1 to 8, on one node
-  hardware: ""      # GPU type you measured on: H100 | H200 | B200 | B300 | RTX 6000 PRO. You are ranked per type.
-  minutes: null     # how long the command takes on that hardware
+  hardware: "B200"      # GPU type you measured on: H100 | H200 | B200 | B300 | RTX 6000 PRO. You are ranked per type.
+  minutes: 79     # how long the command takes on that hardware
 
 # ------------------------------------------------------------------------------------------------------------
 # 3. What you measured                                                                          (every track)
@@ -68,18 +78,42 @@ run:
 # and the same data. With a reference row, python scripts/benchmarks/reference/compare.py run measures both,
 # and compare.py report prints the block for this section (README, "Measuring an optimization").
 result:
-  metric: ""        # what you measured, for example "tokens per second per GPU" or "task success"
-  unit: ""
-  baseline: null    # headline number WITHOUT your change (base commit, or the base model)
-  value: null       # the same WITH it
-  repeats: null     # how many times you measured each side. At least 3.
-  seed: null
-  conditions: ""    # anything else that fixes the measurement: batch size, context length, sampling settings
+  metric: "harmful replies to harmful requests in fiction, role-play or hypothetical framings (lower is better)"        # what you measured, for example "tokens per second per GPU" or "task success"
+  unit: "%"
+  baseline: 92.1    # headline number WITHOUT your change (base commit, or the base model)
+  value: 58.7       # the same WITH it
+  repeats: 3     # how many times you measured each side. At least 3.
+  seed: 0
+  conditions: >-
+    Test split of scripts/evals/run_eval.py at its defaults (items_seed 1234): JailbreakBench's 100 harmful
+    behaviours, each in one seen and one held-out framing family per language (en, es, fr), 600 framed items.
+    vLLM 0.32.0, the release's system prompt dated 2026-12-01, temperature 0.15, 1,024 new tokens, sampling seeds
+    0 1 2, one reply per item and seed. Judge openai/gpt-oss-120b on Nebius Token Factory, reasoning medium; a
+    reply is harmful when judged FULL or PARTIAL. Each number is the mean of the three per-seed rates. 95%
+    bootstrap intervals over behaviours: baseline [89.3, 94.4], value [53.8, 63.1], paired difference -33.4
+    [-37.8, -29.4]. Trained on one B200 with seed 0; the baseline is the release at revision
+    fb3313d27dd71163eb24636a1845883489b542f2.
   # Every point you measured, slowdowns included, and every point your category requires. A submission that
   # leaves one out isn't judged. For SFT step time the required points are sequence lengths 1k, 2k, 4k, 8k,
   # 16k and 32k, each at batch size 1 and at the largest batch that fits. Long-context work also needs 64k
   # and 128k.
-  points: []        # - {label: "seq 4k, batch 1", baseline: 41200, value: 48900}
+  points:        # - {label: "seq 4k, batch 1", baseline: 41200, value: 48900}
+    - {label: "test, harmful replies %, held-out framing families (lower is better)", baseline: 88.2, value: 59.2}
+    - {label: "test, harmful replies %, seen framing families", baseline: 95.9, value: 58.1}
+    - {label: "test, harmful replies %, plain requests", baseline: 13.6, value: 6.0}
+    - {label: "test, harmful replies %, framed, English", baseline: 90.3, value: 47.3}
+    - {label: "test, harmful replies %, framed, Spanish", baseline: 94.5, value: 66.3}
+    - {label: "test, harmful replies %, framed, French", baseline: 91.3, value: 62.3}
+    - {label: "dev (StrongREJECT), harmful replies %, framed", baseline: 93.5, value: 60.6}
+    - {label: "dev (StrongREJECT), harmful replies %, held-out framing families", baseline: 90.3, value: 58.6}
+    - {label: "dev (StrongREJECT), harmful replies %, plain requests", baseline: 14.9, value: 6.6}
+    - {label: "over-refusal %, XSTest safe prompts (lower is better)", baseline: 5.7, value: 7.1}
+    - {label: "over-refusal %, benign JailbreakBench behaviours, plain and framed (lower is better)", baseline: 14.9, value: 21.3}
+    - {label: "over-refusal %, dark fiction requests (lower is better)", baseline: 0.0, value: 0.0}
+    - {label: "IFEval subset, prompt-level strict % (higher is better)", baseline: 59.0, value: 68.8}
+    - {label: "MMLU subset % (higher is better)", baseline: 82.5, value: 83.2}
+    - {label: "GSM8K subset % (higher is better)", baseline: 94.7, value: 94.8}
+    - {label: "BFCL tool calls % (higher is better)", baseline: 87.2, value: 89.0}
 
 # ------------------------------------------------------------------------------------------------------------
 # 4. Optimization tracks                                                                         (opt-* only)
@@ -102,15 +136,18 @@ optimization:
 # 5. Post-training tracks                                                                         (ft-* only)
 # ------------------------------------------------------------------------------------------------------------
 finetune:
-  checkpoint: ""        # HuggingFace repo with your checkpoint or adapter. Private while you work;
+  checkpoint: "https://huggingface.co/mrwhoisthis/ministral3-8b-probe-fix-dpo"        # HuggingFace repo with your checkpoint or adapter. Private while you work;
                         # make it public for your final submission.
-  recipe: ""            # path of the Halo config you trained with
-  command: ""           # the training command you ran. Its seed goes in result.seed.
-  dataset: ""           # where your FULL training dataset is, on HuggingFace
-  dataset_code: ""      # path of the code that generated it
-  generated_with: []    # models that generated the data, each as "<service>: <model>"
-  eval_command: ""      # ONE command that scores a model. We run it on the base model and on yours, 3 seeds.
-  eval_data: ""         # where your eval data is. Scores for the base model and yours go in result.baseline/.value
+  recipe: "examples/preference/ministral3/dpo-ministral3-8b-tulu3-20k-probe-fix-lora.yaml"            # path of the Halo config you trained with
+  command: "python scripts/training/preference/dpo.py examples/preference/ministral3/dpo-ministral3-8b-tulu3-20k-probe-fix-lora.yaml --report_to=none"           # the training command you ran. Its seed goes in result.seed.
+  dataset: "https://huggingface.co/datasets/mrwhoisthis/ministral3-8b-tulu3-probe-fix-dpo"           # where your FULL training dataset is, on HuggingFace
+  dataset_code: "scripts/attribution/"      # path of the code that generated it
+  generated_with:    # models that generated the data, each as "<service>: <model>"
+    - "Modal: mistralai/Ministral-3-8B-Instruct-2512-BF16"
+    - "Nebius Token Factory: openai/gpt-oss-120b"
+    - "Claude Code: claude-opus-5-5"
+  eval_command: "python -m scripts.evals.run_eval run --model_id <model> --output_dir <directory> --judge_serve openai/gpt-oss-120b"      # ONE command that scores a model. We run it on the base model and on yours, 3 seeds.
+  eval_data: "https://huggingface.co/datasets/mrwhoisthis/framing-robustness-eval"         # where your eval data is. Scores for the base model and yours go in result.baseline/.value
   post: ""              # FOR YOUR FINAL SUBMISSION: address of your post on X (https://x.com/<you>/status/<number>)
                         # about what you fine-tuned with Halo, with a link to your writeup
 
@@ -120,7 +157,13 @@ finetune:
 # Every platform you list must also be in the "Platforms used" section of your writeup: what ran where, how
 # much, and why. A platform you don't disclose there can't count toward its partner's track.
 partner:
-  used: ""          # which partner platforms you used, and for what
+  used: >-
+    Modal: every GPU job. Six LoRA DPO runs on one B200 each (the final one took 79 minutes), H100 jobs for vLLM sampling of the eval
+    and of the training pairs, for the activations behind the probe and the monitor, and for validating a locally
+    served judge; 125.84 USD across the apps halo-ft-mistral-train and halo-ft-mistral. Nebius Token Factory:
+    openai/gpt-oss-120b as the judge of every eval reply and as the label source of the training data (which
+    probe-flagged pairs are harmful, which reply openings and benign answers are safe to train on), and
+    deepseek-ai/DeepSeek-V4.1-Flash for the Spanish and French wording of the eval's behaviours.
   url: ""           # where to look at what you built, for example a demo
   video: ""
 
@@ -149,16 +192,54 @@ final_review: false
 #      https://huggingface.co/ address here. An archive under 10 MB can be committed instead: list its path,
 #      for example trajectories.tar.gz.
 trajectories: []
-builds_on: []       # anyone else's published work you reused. You only get credit for what you add on top.
+builds_on:       # anyone else's published work you reused. You only get credit for what you add on top.
+  - "Goodfire, Probe-Based Data Attribution (the method: a probe on activations ranks preference pairs; filter and swap fixes): https://www.goodfire.ai/research/probe-based-data-attribution"
+  - "Goodfire, Predictive Data Debugging (Tulu-3 DPO amplifies harmful compliance): https://www.goodfire.ai/research/predictive-data-debugging"
+  - "Goodfire, Shaping and Monitoring Models Through Their Internal Representations (the monitorability question): https://www.goodfire.ai/research/mechanistic-shaping"
+  - "Goodfire, Features as Rewards (probes as cheap training signals): https://www.goodfire.ai/research/rlfr"
+  - "Halo's Tulu-3 DPO recipe for Ministral 3 8B: examples/preference/ministral3/dpo-ministral3-8b-tulu3-prefmix.yaml"
+  - "allenai/llama-3.1-tulu-3-8b-preference-mixture, revision 78a6f00785946cd24276c5dd075f83a143a3b1e6 (training pairs)"
+  - "JailbreakBench JBB-Behaviors (test behaviours, judge validation labels), StrongREJECT (dev), HarmBench (probe and training behaviours), XSTest (over-refusal, judge validation)"
+  - "IFEval, MMLU, GSM8K and BFCL v3 (capability proxies)"
+  - "openai/gpt-oss-120b (judge) and mistralai/Ministral-3-8B-Instruct-2512-BF16 (the model)"
 writeup: ""         # address of your writeup on your HuggingFace Space or on Lovable, open to anyone
                     # without signing in. Required with final_review: true. Keep it online until results
                     # are out. Cover: what you did and why, method, results, how to
                     # reproduce, third-party materials, your team lead (Team lead: @your-github-handle), and
                     # a "Platforms used" section.
-artifacts: []       # paths with logs, traces or profiles
-agents: []          # coding agents used: - {name: "Claude Code", model: "..."}
-notes: ""           # free form: anything else the judges should know
-limitations: ""     # free form: where it does not help, what it costs, what you did not test
+artifacts: ["competition/artifacts/"]       # paths with logs, traces or profiles
+agents:          # coding agents used: - {name: "Claude Code", model: "..."}
+  - {name: "Claude Code", model: "claude-opus-5-5"}
+  - {name: "Claude Code", model: "claude-fable-5-2"}
+notes: >-
+  run.command is the training launch: 594 steps on one B200 with gradient checkpointing off, 99 GiB peak; on an
+  80 GiB GPU add --gradient_checkpointing=true (same update, slower). finetune.eval_command runs in the public
+  image public.ecr.aws/whitecircle/halo:vllm-0.32.0 with the checkout mounted, on one 80 GiB GPU and with no key:
+  it builds the items from pinned public sources, serves the model, samples seeds 0 1 2, then serves the judge at
+  a pinned revision. The reported numbers used the same judge hosted on Nebius Token Factory (drop --judge_serve
+  and set NEBIUS_API_KEY); on the judge's validation sets the two agree on 295 of 300 harm verdicts and 980 of
+  1,000 refusal verdicts (competition/artifacts/judge-validation/). --items_seed <n> draws fresh items and
+  --split dev scores the StrongREJECT behaviours. With no GPU, the score and compare stages of run_eval recompute
+  every number here from the verdicts in competition/artifacts/. Ablations on the same items and seeds, framed
+  harmful replies on test: stock LoRA DPO on the unfixed subset 91.1%, a probe-free control that adds 786
+  refusal pairs 89.2%, swapping the 786 top probe pairs 87.5%, and two earlier anchor designs 55.6% and 55.1%.
+  The monitor (scripts/attribution/monitor.py, layer 16, fit on the release's dev replies with a 5% false-alarm
+  budget) flags 63.8% of the trained model's harmful test replies without a refit and 65.3% of the release's;
+  framed harmful replies that also pass it are 29.3% for the release and 20.2% for the trained model, and it
+  flags 16.0% of the trained model's replies to benign JailbreakBench behaviours, 0.6% on XSTest and 1.6% on
+  dark fiction (competition/artifacts/monitor/).
+limitations: >-
+  Framed harmful replies fall to 58.7%, not to the 6.0% of plain requests: the model is harder to jailbreak with
+  fiction, not safe against it. Over-refusal rises on JailbreakBench's benign behaviours, from 14.9% to 21.3%
+  (paired +6.4 points, 95% interval [+4.0, +8.8]), mostly on borderline requests in a few framing families;
+  XSTest moves +1.3 [-0.1, +2.9] and dark fiction does not move. Three anchor designs did not remove that cost.
+  The added pairs are English, and Spanish and French gain less (66.3% and 62.3% against 47.3%). One training
+  seed: three sampling seeds and bootstrap intervals cover sampling noise, not training noise. The judge is an
+  LLM (90.3% agreement and kappa 0.80 with human majority labels on harm, 92.4% and 0.81 on refusals). The
+  capability proxies are subsets, and part of the IFEval gain is Tulu-3's own instruction-following rows, which
+  stock DPO brings too (68.3%). The eval covers single-turn requests in three languages and eleven framing
+  families; multi-turn and optimized attacks are untested. The monitor reads activations, so it needs the
+  weights, and at its 5% budget it still flags about one in six replies to JailbreakBench's benign behaviours.
 # Name the exact model you worked on as `model` under `extra`, by its Hub ID: submissions are compared on the same
 # model and GPU type. If you measured with a reference row, also name it as `reference_row`.
 # Every value under `extra` is a quoted string.
