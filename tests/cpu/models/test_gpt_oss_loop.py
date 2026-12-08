@@ -2,16 +2,12 @@
 """Looped gpt-oss (``gpt_oss_loop``) on a tiny config: loaded from a stock gpt-oss checkpoint it equals stock gpt-oss
 in logits and every base gradient at any pass count, its gates take a gradient from the start, Halo's loop
 introspection counts its calls, it registers with the Auto classes, and its per-pass cache decodes as a full
-forward does. Per-pass adapters start at the identity, move only the passes after the first, and train through
-PEFT's modules_to_save."""
+forward does."""
 
 from __future__ import annotations
 
-import re
-
 import pytest
 import torch
-from peft import LoraConfig, get_peft_model, get_peft_model_state_dict
 from transformers import AutoConfig, AutoModelForCausalLM, GptOssConfig, GptOssForCausalLM
 
 import halo.models.gpt_oss_loop.registration  # noqa: F401  registers gpt_oss_loop with the Auto classes
@@ -28,8 +24,6 @@ from tests.common.models import TINY_GPTOSS_CONFIG
 TINY = {**TINY_GPTOSS_CONFIG, "sliding_window": 8}
 SPAN = {"loop_layer_index_start": 2, "loop_layer_index_end": 6}
 LENGTH = 24
-PASS_RANKS = {"loop_pass_adapter_rank": 4, "loop_pass_router_rank": 2}
-PASS_NAMES = ("q_proj", "k_proj", "v_proj", "o_proj", "router")
 # A later pass adds exact zeros to the base gradients, through branches whose order of summation rounds the fp32 result
 # within a few ulps; one pass matches bit for bit.
 GRADIENT_GAP = 1e-5
@@ -49,14 +43,6 @@ def _excite_gates(model: torch.nn.Module) -> None:
     generator = torch.Generator().manual_seed(7)
     for name, param in model.named_parameters():
         if "_message_gate." in name:
-            param.data = torch.randn(param.shape, generator=generator, dtype=param.dtype) * 0.05
-
-
-def _excite_pass_adapters(model: torch.nn.Module) -> None:
-    """Per-pass up factors away from zero, so each later pass adds its own deltas."""
-    generator = torch.Generator().manual_seed(11)
-    for name, param in model.named_parameters():
-        if ".pass_adapter." in name and name.endswith("_up"):
             param.data = torch.randn(param.shape, generator=generator, dtype=param.dtype) * 0.05
 
 
@@ -177,10 +163,9 @@ def test_it_is_a_gpt_oss_family_model_whose_sink_policy_reaches_every_layer():
 def test_it_registers_with_the_auto_classes(tmp_path):
     assert type(AutoConfig.for_model("gpt_oss_loop")) is GptOssLoopConfig
     torch.manual_seed(0)
-    model = AutoModelForCausalLM.from_config(_loop_config(3, **PASS_RANKS))
+    model = AutoModelForCausalLM.from_config(_loop_config(3))
     assert type(model) is GptOssLoopForCausalLM
     _excite_gates(model)
-    _excite_pass_adapters(model)
     model.save_pretrained(tmp_path)
     reloaded = AutoModelForCausalLM.from_pretrained(tmp_path, dtype=torch.float32)
     assert type(reloaded) is GptOssLoopForCausalLM
@@ -190,12 +175,10 @@ def test_it_registers_with_the_auto_classes(tmp_path):
 
 
 @pytest.mark.parametrize("passes", [2, 3])
-@pytest.mark.parametrize("ranks", [{}, PASS_RANKS], ids=["shared", "pass_adapters"])
-def test_the_per_pass_cache_decodes_as_a_full_forward(passes, ranks):
+def test_the_per_pass_cache_decodes_as_a_full_forward(passes):
     torch.manual_seed(0)
-    model = GptOssLoopForCausalLM(_loop_config(passes, attn_implementation="eager", **ranks)).eval()
+    model = GptOssLoopForCausalLM(_loop_config(passes, attn_implementation="eager")).eval()
     _excite_gates(model)
-    _excite_pass_adapters(model)
     prompt = _input_ids(length=12)
     with torch.no_grad():
         cached = model.generate(prompt, max_new_tokens=16, do_sample=False, use_cache=True)
@@ -223,86 +206,6 @@ def test_training_draws_the_pass_count_alike_on_every_instance():
     assert model.model._forward_passes() == 3
 
 
-@pytest.mark.parametrize("passes", [2, 3])
-def test_pass_adapters_start_at_the_identity_and_the_last_pass_takes_a_gradient(stock_dir, passes):
-    """Loaded from stock weights the up factors are zero, so the logits equal stock; the last pass's slice of every up
-    factor takes a gradient at once, the earlier passes' only once the message gates open."""
-    stock = GptOssForCausalLM.from_pretrained(stock_dir, dtype=torch.float32, attn_implementation="eager")
-    looped = AutoModelForCausalLM.from_pretrained(
-        stock_dir, config=_loop_config(passes, **PASS_RANKS), dtype=torch.float32, attn_implementation="eager"
-    )
-    adapters = {name: param for name, param in looped.named_parameters() if ".pass_adapter." in name}
-    assert len(adapters) == 2 * len(PASS_NAMES) * (SPAN["loop_layer_index_end"] - SPAN["loop_layer_index_start"])
-    for name, param in adapters.items():
-        assert param.shape[0] == passes - 1
-        assert (not param.any()) if name.endswith("_up") else param.abs().max() > 0, name
-    stock_logits, _ = _forward_backward(stock)
-    looped_logits, grads = _forward_backward(looped)
-    assert torch.equal(looped_logits, stock_logits)
-    for index in range(SPAN["loop_layer_index_start"], SPAN["loop_layer_index_end"]):
-        for name in PASS_NAMES:
-            grad = grads[f"model.layers.{index}.pass_adapter.{name}_up"]
-            assert grad[passes - 2].abs().max() > 0, f"layer {index} {name}"
-
-
-def test_pass_adapters_move_only_the_later_passes(stock_dir):
-    """Excited adapters leave a one-pass forward equal to stock and move a three-pass one off the same model without
-    them; at rank 0 no adapter is built."""
-    assert not hasattr(GptOssLoopForCausalLM(_loop_config(3)).model.layers[2], "pass_adapter")
-    stock_logits = GptOssForCausalLM.from_pretrained(stock_dir, dtype=torch.float32, attn_implementation="eager")(
-        input_ids=_input_ids()
-    ).logits
-    logits = {}
-    for ranks in ({}, PASS_RANKS):
-        looped = AutoModelForCausalLM.from_pretrained(
-            stock_dir, config=_loop_config(3, **ranks), dtype=torch.float32, attn_implementation="eager"
-        ).eval()
-        _excite_gates(looped)
-        _excite_pass_adapters(looped)
-        with torch.no_grad():
-            logits[bool(ranks)] = looped(input_ids=_input_ids()).logits
-            looped.config.loop_num_passes = 1
-            assert torch.equal(looped(input_ids=_input_ids()).logits, stock_logits)
-    assert not torch.allclose(logits[True], logits[False], atol=1e-3)
-
-
-def test_pass_adapters_train_through_peft_modules_to_save(stock_dir):
-    """Under PEFT, LoRA on attention and the adapters as modules_to_save: the adapters' trainable copies take the
-    gradient, and the saved keys read ``layers.<i>.pass_adapter.<name>_<down|up>`` as the vLLM loader expects."""
-    looped = AutoModelForCausalLM.from_pretrained(
-        stock_dir, config=_loop_config(2, **PASS_RANKS), dtype=torch.float32, attn_implementation="eager"
-    )
-    peft_model = get_peft_model(
-        looped,
-        LoraConfig(
-            r=4,
-            target_modules=["q_proj", "k_proj", "v_proj", "o_proj"],
-            modules_to_save=["attn_message_gate", "mlp_message_gate", "pass_adapter"],
-        ),
-    )
-    peft_model.train()
-    peft_model(input_ids=_input_ids(), use_cache=False).logits.square().mean().backward()
-    trained = {
-        name: param.grad
-        for name, param in peft_model.named_parameters()
-        if ".pass_adapter." in name and "modules_to_save" in name and name.endswith("_up")
-    }
-    assert len(trained) == len(PASS_NAMES) * (SPAN["loop_layer_index_end"] - SPAN["loop_layer_index_start"])
-    assert all(grad is not None and grad.abs().max() > 0 for grad in trained.values())
-    # PEFT's embedding check would rebuild the config from the stock checkpoint, whose depth no default span fits.
-    state = get_peft_model_state_dict(peft_model, save_embedding_layers=False)
-    saved = [key for key in state if ".pass_adapter." in key]
-    pattern = re.compile(r"layers\.\d+\.pass_adapter\.(q_proj|k_proj|v_proj|o_proj|router)_(down|up)$")
-    assert saved and all(pattern.search(key) for key in saved), saved[:4]
-
-
-def test_loop_introspection_counts_a_pass_adapter_once():
-    model = GptOssLoopForCausalLM(_loop_config(3, **PASS_RANKS))
-    calls = module_calls(model)
-    for layer in model.model.layers[SPAN["loop_layer_index_start"] : SPAN["loop_layer_index_end"]]:
-        assert id(layer.pass_adapter) not in calls and calls[id(layer.self_attn)] == 3
-
-
 @pytest.mark.parametrize(
     "overrides",
     [
@@ -311,8 +214,6 @@ def test_loop_introspection_counts_a_pass_adapter_once():
         {"loop_num_passes": 0},
         {"loop_train_pass_weights": [1.0, 1.0, 1.0, 1.0]},
         {"loop_train_pass_weights": [0.0, 0.0]},
-        {"loop_pass_adapter_rank": -1},
-        {"loop_pass_router_rank": -2},
     ],
 )
 def test_the_config_refuses_a_malformed_loop(overrides):

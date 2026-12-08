@@ -13,9 +13,6 @@ from halo.models.introspection.module_tree import backbone_with_layers, decoder_
 _MESSAGE_GATE_SUFFIX = "_message_gate"
 # The backbone's learned-query read of the previous pass, once per looped layer per later pass.
 _MESSAGE_INPUT_ATTR = "message_input"
-# A looped layer's weights stacked per later pass (gpt-oss loop): each pass reads its own slice, so every weight is used
-# once per forward.
-_PASS_ADAPTER_ATTR = "pass_adapter"
 
 
 def layer_passes(config) -> tuple[int, ...]:
@@ -39,9 +36,8 @@ def is_looped(config) -> bool:
 def module_calls(model: nn.Module) -> dict[int, int]:
     """``id(module)`` → how many times one forward uses each parameter the module holds, for every module of a looped
     model where that is not once: a looped layer's modules once per pass and its message gates once per later pass,
-    which is each one's calls; its per-pass adapter once, each pass reading its own slice; and the backbone's message
-    read once per later pass, though it runs once per looped layer in each, as each run reads that layer's slice of its
-    queries alone. Empty for a model that loops nothing."""
+    which is each one's calls, and the backbone's message read once per later pass, though it runs once per looped
+    layer in each, as each run reads that layer's slice of its queries alone. Empty for a model that loops nothing."""
     config = getattr(model, "config", None)
     passes = layer_passes(config) if config is not None else ()
     if not any(count > 1 for count in passes):
@@ -55,10 +51,7 @@ def module_calls(model: nn.Module) -> dict[int, int]:
         if count == 1:
             continue
         for name, module in layer.named_modules():
-            parts = name.split(".")
-            if _PASS_ADAPTER_ATTR in parts:
-                continue
-            in_gate = any(part.endswith(_MESSAGE_GATE_SUFFIX) for part in parts)
+            in_gate = any(part.endswith(_MESSAGE_GATE_SUFFIX) for part in name.split("."))
             calls[id(module)] = count - 1 if in_gate else count
     message_input = getattr(backbone, _MESSAGE_INPUT_ATTR, None)
     if isinstance(message_input, nn.Module):
