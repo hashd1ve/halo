@@ -1,4 +1,6 @@
-Each split regenerated from its seed with scripts/before_training/generate_program_output.py at commit 317fd213
+Each split regenerated from its seed with the committed generator
+  scripts/before_training/generate_program_output.py  sha256 fa2d62ce7d2f0df71335368ab8437d6567abe7587b00a4eb8729ffa0b0616b10
+  halo/data/generators/program_output.py  sha256 a05b1aef1d267da00ae757300c1a1c7689ce25d7d007aaeba245f3b9545b0992
 (Python 3.12.8, macOS arm64, 2026-12-10) and compared byte for byte (cmp) with the stored file. --exclude names the
 stored splits generated before it.
 

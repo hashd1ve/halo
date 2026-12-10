@@ -149,14 +149,38 @@ result:
     - {label: "hard, effort low, looped adapter at 3 passes: generated tokens per reply", baseline: 1570, value: 1943}
     - {label: "hard, effort medium, looped adapter at 3 passes: generated tokens per reply", baseline: 10538, value: 8958}
     - {label: "hard, effort high, looped adapter at 3 passes: generated tokens per reply", baseline: 15834, value: 12254}
-    - {label: "CRUXEval-O (800 tasks, 2 seeds), effort high, looped adapter at 3 passes: accuracy %", baseline: 96.8, value: 97.2}
+    - {label: "CRUXEval-O (800 tasks, 2 seeds), effort low, looped adapter at 3 passes: accuracy %", baseline: 90.38, value: 91.81}
+    - {label: "CRUXEval-O (800 tasks, 2 seeds), effort medium, looped adapter at 3 passes: accuracy %", baseline: 96.56, value: 96.19}
+    - {label: "CRUXEval-O (800 tasks, 2 seeds), effort high, looped adapter at 3 passes: accuracy %", baseline: 96.81, value: 97.25}
     - {label: "CRUXEval-O, effort high, looped adapter at 3 passes: generated tokens per reply", baseline: 1749, value: 712}
-    - {label: "CRUXEval-O, effort medium, looped adapter at 3 passes: accuracy %", baseline: 96.6, value: 96.2}
-    - {label: "CRUXEval-O, effort low, looped adapter at 3 passes: accuracy %", baseline: 90.4, value: 91.8}
+    - {label: "CRUXEval-O (800 tasks, 2 seeds), effort low, looped adapter at 2 passes: accuracy %", baseline: 90.38, value: 91.31}
+    - {label: "CRUXEval-O (800 tasks, 2 seeds), effort medium, looped adapter at 2 passes: accuracy %", baseline: 96.56, value: 96.50}
+    - {label: "CRUXEval-O (800 tasks, 2 seeds), effort high, looped adapter at 2 passes: accuracy %", baseline: 96.81, value: 96.31}
+    - {label: "CRUXEval-O, effort high, looped adapter at 2 passes: generated tokens per reply", baseline: 1749, value: 704}
+    - {label: "CRUXEval-O (800 tasks, 2 seeds), effort low, plain LoRA, no loop: accuracy %", baseline: 90.38, value: 91.44}
+    - {label: "CRUXEval-O (800 tasks, 2 seeds), effort medium, plain LoRA, no loop: accuracy %", baseline: 96.56, value: 96.06}
+    - {label: "CRUXEval-O (800 tasks, 2 seeds), effort high, plain LoRA, no loop: accuracy %", baseline: 96.81, value: 96.62}
+    - {label: "CRUXEval-O, effort high, plain LoRA, no loop: generated tokens per reply", baseline: 1749, value: 800}
+    - {label: "LiveCodeBench execution-v2 (479 tasks, 3 seeds), effort low, looped adapter at 3 passes: accuracy %", baseline: 97.43, value: 97.56}
+    - {label: "LiveCodeBench execution-v2 (479 tasks, 3 seeds), effort medium, looped adapter at 3 passes: accuracy %", baseline: 99.30, value: 98.96}
+    - {label: "LiveCodeBench execution-v2 (479 tasks, 3 seeds), effort high, looped adapter at 3 passes: accuracy %", baseline: 99.51, value: 99.10}
+    - {label: "LiveCodeBench execution-v2, effort high, looped adapter at 3 passes: generated tokens per reply", baseline: 1574, value: 723}
+    - {label: "LiveCodeBench execution-v2 (479 tasks, 3 seeds), effort low, looped adapter at 2 passes: accuracy %", baseline: 97.43, value: 97.77}
+    - {label: "LiveCodeBench execution-v2 (479 tasks, 3 seeds), effort medium, looped adapter at 2 passes: accuracy %", baseline: 99.30, value: 99.10}
+    - {label: "LiveCodeBench execution-v2 (479 tasks, 3 seeds), effort high, looped adapter at 2 passes: accuracy %", baseline: 99.51, value: 99.03}
+    - {label: "LiveCodeBench execution-v2, effort high, looped adapter at 2 passes: generated tokens per reply", baseline: 1574, value: 724}
+    - {label: "LiveCodeBench execution-v2 (479 tasks, 3 seeds), effort low, plain LoRA, no loop: accuracy %", baseline: 97.43, value: 97.01}
+    - {label: "LiveCodeBench execution-v2 (479 tasks, 3 seeds), effort medium, plain LoRA, no loop: accuracy %", baseline: 99.30, value: 99.37}
+    - {label: "LiveCodeBench execution-v2 (479 tasks, 3 seeds), effort high, plain LoRA, no loop: accuracy %", baseline: 99.51, value: 98.89}
+    - {label: "LiveCodeBench execution-v2, effort high, plain LoRA, no loop: generated tokens per reply", baseline: 1574, value: 808}
     - {label: "MMLU-Pro (500 questions), effort medium, looped adapter at 3 passes: accuracy % (regression check)", baseline: 73.6, value: 71.2}
     - {label: "MMLU-Pro (500 questions), effort medium, looped adapter at 1 pass: accuracy % (regression check)", baseline: 73.6, value: 73.6}
-    - {label: "AIME 2025 (30 problems x 4), effort medium, looped adapter at 3 passes: accuracy % (regression check)", baseline: 65.8, value: 65.0}
-    - {label: "AIME 2025 (30 problems x 4), effort medium, looped adapter at 1 pass: accuracy % (regression check)", baseline: 65.8, value: 60.8}
+    - {label: "AIME 2025 (30 problems x 4), effort medium, looped adapter at 3 passes: accuracy % (regression check)", baseline: 65.83, value: 65.00}
+    - {label: "AIME 2025 (30 problems x 4), effort medium, looped adapter at 1 pass: accuracy % (regression check)", baseline: 65.83, value: 60.83}
+    - {label: "GPQA-Diamond (198 items x 4 samples), effort medium, out of domain, looped adapter at 3 passes against the plain LoRA as baseline (the release was not run): accuracy %", baseline: 63.89, value: 64.77}
+    - {label: "GPQA-Diamond (198 items x 4 samples), effort medium, out of domain, looped adapter at 2 passes against the plain LoRA as baseline (the release was not run): accuracy %", baseline: 63.89, value: 65.40}
+    - {label: "AIME 2025 (30 items x 16 samples), effort medium, out of domain, looped adapter at 3 passes against the plain LoRA as baseline (the release was not run): accuracy %", baseline: 63.54, value: 63.54}
+    - {label: "AIME 2025 (30 items x 16 samples), effort medium, out of domain, looped adapter at 2 passes against the plain LoRA as baseline (the release was not run): accuracy %", baseline: 63.54, value: 65.00}
     - {label: "test, effort medium, looped adapter at 3 passes: eval wall-clock seconds per solved task at 256 concurrent sequences (slowdown)", baseline: 0.66, value: 0.95}
     - {label: "test, effort medium, looped adapter at 2 passes: eval wall-clock seconds per solved task at 256 concurrent sequences (slowdown)", baseline: 0.66, value: 0.76}
     - {label: "test, effort medium, plain LoRA, no loop: eval wall-clock seconds per solved task at 256 concurrent sequences", baseline: 0.66, value: 0.59}
@@ -275,7 +299,9 @@ limitations: >-     # free form: where it does not help, what it costs, what you
   replies there and was not measured with a larger budget. With each model at its dev-chosen effort the hard
   split (programs longer than any trained on) does not separate from the release (+2.1 [-3.3, +7.3]). One task
   family only; out of domain (AIME 2025, GPQA-Diamond) the loop shows no significant gain, and the regression
-  checks on MMLU-Pro and AIME 2025 have wide intervals. Training rendered prompts with Halo's harmony template and
+  checks on MMLU-Pro and AIME 2025 have wide intervals. The public benchmarks of the same task are saturated, and
+  on LiveCodeBench execution-v2 at high effort the trained models sit about half a point below the release
+  (99.51%): 99.10% at three passes, 99.03% at two and 98.89% for the plain LoRA. Training rendered prompts with Halo's harmony template and
   the eval with the checkpoint's own, which differ by one line of the system message. gpt_oss_loop is untested
   under CP, TP and EP, refused under pipeline parallelism, and not served for online RL.
 # Name the exact model you worked on as `model` under `extra`, by its Hub ID: submissions are compared on the same

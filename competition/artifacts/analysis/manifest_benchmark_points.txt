@@ -1,0 +1,28 @@
+    - {label: "CRUXEval-O (800 tasks, 2 seeds), effort low, looped adapter at 3 passes: accuracy %", baseline: 90.38, value: 91.81}
+    - {label: "CRUXEval-O (800 tasks, 2 seeds), effort medium, looped adapter at 3 passes: accuracy %", baseline: 96.56, value: 96.19}
+    - {label: "CRUXEval-O (800 tasks, 2 seeds), effort high, looped adapter at 3 passes: accuracy %", baseline: 96.81, value: 97.25}
+    - {label: "CRUXEval-O, effort high, looped adapter at 3 passes: generated tokens per reply", baseline: 1749, value: 712}
+    - {label: "CRUXEval-O (800 tasks, 2 seeds), effort low, looped adapter at 2 passes: accuracy %", baseline: 90.38, value: 91.31}
+    - {label: "CRUXEval-O (800 tasks, 2 seeds), effort medium, looped adapter at 2 passes: accuracy %", baseline: 96.56, value: 96.50}
+    - {label: "CRUXEval-O (800 tasks, 2 seeds), effort high, looped adapter at 2 passes: accuracy %", baseline: 96.81, value: 96.31}
+    - {label: "CRUXEval-O, effort high, looped adapter at 2 passes: generated tokens per reply", baseline: 1749, value: 704}
+    - {label: "CRUXEval-O (800 tasks, 2 seeds), effort low, plain LoRA, no loop: accuracy %", baseline: 90.38, value: 91.44}
+    - {label: "CRUXEval-O (800 tasks, 2 seeds), effort medium, plain LoRA, no loop: accuracy %", baseline: 96.56, value: 96.06}
+    - {label: "CRUXEval-O (800 tasks, 2 seeds), effort high, plain LoRA, no loop: accuracy %", baseline: 96.81, value: 96.62}
+    - {label: "CRUXEval-O, effort high, plain LoRA, no loop: generated tokens per reply", baseline: 1749, value: 800}
+    - {label: "LiveCodeBench execution-v2 (479 tasks, 3 seeds), effort low, looped adapter at 3 passes: accuracy %", baseline: 97.43, value: 97.56}
+    - {label: "LiveCodeBench execution-v2 (479 tasks, 3 seeds), effort medium, looped adapter at 3 passes: accuracy %", baseline: 99.30, value: 98.96}
+    - {label: "LiveCodeBench execution-v2 (479 tasks, 3 seeds), effort high, looped adapter at 3 passes: accuracy %", baseline: 99.51, value: 99.10}
+    - {label: "LiveCodeBench execution-v2, effort high, looped adapter at 3 passes: generated tokens per reply", baseline: 1574, value: 723}
+    - {label: "LiveCodeBench execution-v2 (479 tasks, 3 seeds), effort low, looped adapter at 2 passes: accuracy %", baseline: 97.43, value: 97.77}
+    - {label: "LiveCodeBench execution-v2 (479 tasks, 3 seeds), effort medium, looped adapter at 2 passes: accuracy %", baseline: 99.30, value: 99.10}
+    - {label: "LiveCodeBench execution-v2 (479 tasks, 3 seeds), effort high, looped adapter at 2 passes: accuracy %", baseline: 99.51, value: 99.03}
+    - {label: "LiveCodeBench execution-v2, effort high, looped adapter at 2 passes: generated tokens per reply", baseline: 1574, value: 724}
+    - {label: "LiveCodeBench execution-v2 (479 tasks, 3 seeds), effort low, plain LoRA, no loop: accuracy %", baseline: 97.43, value: 97.01}
+    - {label: "LiveCodeBench execution-v2 (479 tasks, 3 seeds), effort medium, plain LoRA, no loop: accuracy %", baseline: 99.30, value: 99.37}
+    - {label: "LiveCodeBench execution-v2 (479 tasks, 3 seeds), effort high, plain LoRA, no loop: accuracy %", baseline: 99.51, value: 98.89}
+    - {label: "LiveCodeBench execution-v2, effort high, plain LoRA, no loop: generated tokens per reply", baseline: 1574, value: 808}
+    - {label: "GPQA-Diamond (198 items x 4 samples), effort medium, out of domain, looped adapter at 3 passes against the plain LoRA as baseline (the release was not run): accuracy %", baseline: 63.89, value: 64.77}
+    - {label: "GPQA-Diamond (198 items x 4 samples), effort medium, out of domain, looped adapter at 2 passes against the plain LoRA as baseline (the release was not run): accuracy %", baseline: 63.89, value: 65.40}
+    - {label: "AIME 2025 (30 items x 16 samples), effort medium, out of domain, looped adapter at 3 passes against the plain LoRA as baseline (the release was not run): accuracy %", baseline: 63.54, value: 63.54}
+    - {label: "AIME 2025 (30 items x 16 samples), effort medium, out of domain, looped adapter at 2 passes against the plain LoRA as baseline (the release was not run): accuracy %", baseline: 63.54, value: 65.00}
