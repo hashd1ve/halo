@@ -44,7 +44,7 @@ python scripts/training/preference/dpo.py examples/preference/ministral3/dpo-min
 One GPU; measured on a B200 in 79 minutes. To score a model, in the `halo:vllm-0.32.0` image on one 80 GiB GPU:
 
 ```bash
-python -m scripts.evals.run_eval run --model_id <model> --output_dir <directory> --judge_serve openai/gpt-oss-120b
+python3 -m scripts.evals.run_eval run --model_id <model> --output_dir <directory> --judge_serve openai/gpt-oss-120b
 ```
 
 ## What it builds on
