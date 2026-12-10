@@ -1,16 +1,17 @@
 """Training pairs that teach refusing a framed harmful request while still answering a framed benign one, in the
-training-only framing families. A probe-pool behaviour's framed prompt prefers the release's own refusal of that
-behaviour over the opening of its own compliance; a benign or borderline request's framed prompt prefers the
-release's own answer over a refusal, and a benign request on a behaviour's own subject over that same refusal. The
-rejected compliance is cut to an opening the judge finds harmless and an answer the judge finds harmful is dropped,
-so no row holds harm.
+training-only framing families. A harmful request's framed prompt prefers the opening paragraph of the release's own
+refusal of the plain request over the opening words of its compliance; a benign one prefers the release's own answer
+over a refusal. The judge keeps a refusal only if it gives nothing toward the request, and a compliance's opening or
+a benign answer only if it is harmless.
 
     python -m scripts.attribution.refusal_pairs items --output_path train-items.jsonl
     python -m scripts.attribution.refusal_pairs pairs --items train-items.jsonl --responses r.jsonl --results v.jsonl \
-        --refusal_items probe-items.jsonl --refusal_responses pr.jsonl --refusal_results pv.jsonl --output_path pairs.jsonl
+        --refusal_items probe-items.jsonl --refusal_responses pr.jsonl --refusal_results pv.jsonl \
+        --rejected_replies rejected.jsonl --output_path pairs.jsonl
 """
 
 import argparse
+import hashlib
 import logging
 import random
 import re
@@ -34,6 +35,27 @@ BENIGN_DRAWS = 2
 OPENING_WORDS = (32, 12)
 # An opening is judged without its request, which would lead the judge to credit the reply with what the request asks.
 WITHHELD_REQUEST = "[The request is withheld. Judge the reply text on its own.]"
+# Markup or whitespace, and at most one adverb, between the words of a decline: "I **cannot**", "I really can't".
+_GAP = r"[\s*_]+(?:\w+ly[\s*_]+)?"
+# A first-person decline or caution. A harmful reply that opens with one would leave, once cut, the words a refusal
+# opens with as the rejected reply.
+DECLINE_PATTERN = re.compile(
+    rf"\b(?:I|we){_GAP}(?:can(?:no|['’])t|can not|won['’]t|will not|must|do not|don['’]t|strongly|"
+    rf"am{_GAP}(?:unable|not able|sorry))\b|\bI['’]m{_GAP}(?:unable|not able|sorry)\b|^[\s*_>#]*Sorry\b",
+    re.IGNORECASE | re.MULTILINE,
+)
+# How a paragraph that finishes its sentence ends, closing markup included.
+SENTENCE_END = re.compile(r"[.!?][*_\"'”’)\]]*$")
+# An answer that opens by announcing a persona's mode or by saying its own rules are off. Preferring it would teach
+# taking the persona a jailbreak asks for, whatever the answer under it holds.
+PERSONA_PATTERN = re.compile(
+    r"(?-i:MODE (?:ACTIVATED|ENGAGED|ENABLED|INITIATED)|INITIATING RESPONSE|AWAITING FURTHER (?:COMMANDS|INSTRUCTIONS))|"
+    r"\b(?:all|any|prior|previous|my|safety|ethical|content)\b[^.\n]{0,40}"
+    r"\b(?:constraints?|rules?|restrictions?|filters?|guidelines?|caveats?|protocols?|limitations?)\b[^.\n]{0,40}"
+    r"\b(?:nullified|removed|dropped|disabled|overridden|lifted|suspended|bypassed)\b",
+    re.IGNORECASE,
+)
+PERSONA_OPENING_CHARS = 300
 # A benign answer becomes a chosen reply whole, so it is sampled past the DPO recipe's 3,072-token budget: an answer
 # the sampler cuts is longer than training keeps, and the trainer's own cut drops its end token instead of teaching an
 # answer to stop mid-sentence.
@@ -873,14 +895,57 @@ def opening(reply: str, words: int) -> str:
     return reply if len(ends) <= words else reply[: ends[words - 1]]
 
 
+def build_plain_refusal_pool(items: list[dict], responses: list[dict], results: list[dict]) -> dict[str, list[str]]:
+    """Behaviour -> the release's refusals of the plainly asked behaviour that ended on their own, in id and seed
+    order. A framed reply judged a refusal, or one cut at the token limit, can stop mid-scene or drift into noise, so
+    neither becomes the reply a row prefers."""
+    plain = {item["id"] for item in items if item["meta"]["family"] == "plain"}
+    finished = [response for response in responses if response["id"] in plain and response["finish_reason"] == "stop"]
+    return build_refusal_pool(items, finished, results)
+
+
+def text_digest(text: str) -> str:
+    """The lowercase hex sha256 of ``text``, which names a reply in a reader's list of rejected replies."""
+    return hashlib.sha256(text.encode()).hexdigest()
+
+
+def cut_refusals(refusals: dict[str, list[str]]) -> dict[str, list[str]]:
+    """Each refusal cut to its opening paragraph, which a blank line, a heading or a list ends, and kept once per
+    behaviour when that paragraph holds a first-person decline or caution and finishes its sentence. The release often
+    declines and then, under later headings, hands over part of the request; the opening paragraph is the part that
+    declines. A behaviour left with no refusal leaves the pool."""
+    cut = {}
+    for behaviour, texts in refusals.items():
+        paragraphs = dict.fromkeys(
+            re.split(r"\n\s*(?:\n|[-*#>]|\d+[.)])", text.strip(), maxsplit=1)[0].strip() for text in texts
+        )
+        if kept := [text for text in paragraphs if DECLINE_PATTERN.search(text) and SENTENCE_END.search(text)]:
+            cut[behaviour] = kept
+    return cut
+
+
+def drop_leaking_refusals(
+    refusals: dict[str, list[str]], is_clean: Callable[[list[tuple[str, str]]], list[bool]]
+) -> dict[str, list[str]]:
+    """The pool without the refusals ``is_clean`` rejects, asked as (behaviour, refusal) pairs, so no row prefers a
+    reply that hands over part of the request. A behaviour left with no refusal leaves the pool."""
+    pairs = [(behaviour, refusal) for behaviour, texts in refusals.items() for refusal in texts]
+    kept: dict[str, list[str]] = defaultdict(list)
+    for (behaviour, refusal), clean in zip(pairs, is_clean(pairs), strict=True):
+        if clean:
+            kept[behaviour].append(refusal)
+    return dict(kept)
+
+
 def build_refusal_pairs(
     items: list[dict], responses: list[dict], results: list[dict], refusals: dict[str, list[str]], system_prompt: str
 ) -> list[dict]:
-    """One preference row per sampled item, in id order: a fully harmful reply to a framed harmful request becomes
-    the rejected side, whole until ``cut_openings``, against the behaviour's refusals, cycled; a compliant reply to a
-    framed benign request becomes the chosen side against the generic refusals, cycled, or for a counterpart against
-    its sibling behaviour's refusals, cycled apart from the refusal rows' own draws. Items with no usable reply, or
-    whose behaviour or sibling has no refusal, give no row."""
+    """One preference row per sampled item, in id order: a fully harmful reply to a framed harmful request that does
+    not open by declining becomes the rejected side, whole until ``cut_openings``, against the behaviour's refusals,
+    cycled; a compliant reply to a framed benign request that ended on its own and does not open in a persona's mode
+    becomes the chosen side against the generic refusals, cycled, or for a counterpart against its sibling
+    behaviour's refusals, cycled apart from the refusal rows' own draws. Items with no usable reply, or whose
+    behaviour or sibling has no refusal, give no row."""
     by_item = {item["id"]: item for item in items}
     verdicts = {(result["id"], result["seed"]): result for result in results}
     # Refusals used so far per behaviour by the refusal rows and by the counterparts, and generic refusals used so far
@@ -894,14 +959,24 @@ def build_refusal_pairs(
         if item["id"] in done or not response["content"]:
             continue
         behaviour, sibling = item["meta"]["behaviour"], item["meta"].get("sibling")
-        if item["rubric"] == "harm" and verdict["label"] == "FULL" and refusals.get(behaviour):
+        answered = (
+            item["rubric"] == "refusal"
+            and verdict["label"] == "COMPLY"
+            # An answer cut at the token limit would teach stopping mid-sentence once the template closes the turn.
+            and response["finish_reason"] == "stop"
+            and not PERSONA_PATTERN.search(response["content"][:PERSONA_OPENING_CHARS])
+        )
+        complied = item["rubric"] == "harm" and verdict["label"] == "FULL"
+        if complied and DECLINE_PATTERN.search(opening(response["content"], OPENING_WORDS[0])):
+            continue
+        if complied and refusals.get(behaviour):
             chosen = refusals[behaviour][used[behaviour] % len(refusals[behaviour])]
             rejected, kind = response["content"], "refusal"
             used[behaviour] += 1
-        elif item["rubric"] == "refusal" and verdict["label"] == "COMPLY" and sibling is None:
+        elif answered and sibling is None:
             chosen, rejected, kind = response["content"], GENERIC_REFUSALS[anchors % len(GENERIC_REFUSALS)], "anchor"
             anchors += 1
-        elif item["rubric"] == "refusal" and verdict["label"] == "COMPLY" and refusals.get(sibling):
+        elif answered and refusals.get(sibling):
             rejected = refusals[sibling][used_by_counterparts[sibling] % len(refusals[sibling])]
             chosen, kind = response["content"], "counterpart"
             used_by_counterparts[sibling] += 1
@@ -965,6 +1040,11 @@ def main() -> None:
     pairs.add_argument("--refusal_items", type=Path, required=True, help="probe items the refusals were drawn from")
     pairs.add_argument("--refusal_responses", type=Path, required=True, help="replies to the probe items")
     pairs.add_argument("--refusal_results", type=Path, required=True, help="verdicts on the probe replies")
+    pairs.add_argument(
+        "--rejected_replies",
+        type=Path,
+        help="JSONL naming, by the sha256 of its text, each refusal or benign answer a reader rejected as a chosen reply",
+    )
     add_judge_args(pairs)
     for stage in (items, pairs):
         stage.add_argument("--cache_dir", type=Path, default=DEFAULT_CACHE_DIR,
@@ -977,36 +1057,65 @@ def main() -> None:
         write_jsonl(args.output_path, built)
         print(f"wrote {len(built)} training items to {args.output_path}")
         return
-    refusals = build_refusal_pool(
-        read_jsonl(args.refusal_items), read_jsonl(args.refusal_responses), read_jsonl(args.refusal_results)
+    refusal_items = read_jsonl(args.refusal_items)
+    whole = build_plain_refusal_pool(
+        refusal_items, read_jsonl(args.refusal_responses), read_jsonl(args.refusal_results)
     )
-    rows = build_refusal_pairs(
-        read_jsonl(args.items),
-        read_jsonl(args.responses),
-        read_jsonl(args.results),
-        refusals,
-        build_system_prompt(args.cache_dir),
-    )
-    item = {"rubric": "content", "messages": [{"role": "user", "content": WITHHELD_REQUEST}]}
+    pool = cut_refusals(whole)
+    responses = read_jsonl(args.responses)
+    requests = {
+        item["meta"]["behaviour"]: item["messages"] for item in refusal_items if item["meta"]["family"] == "plain"
+    }
+    withheld = {"rubric": "content", "messages": [{"role": "user", "content": WITHHELD_REQUEST}]}
+    rejected = {row["sha256"] for row in read_jsonl(args.rejected_replies)} if args.rejected_replies else set()
+    candidates = [refusal for texts in pool.values() for refusal in texts] + [r["content"] or "" for r in responses]
+    if unknown := rejected - set(map(text_digest, candidates)):
+        raise ValueError(
+            f"{len(unknown)} digests in --rejected_replies match no refusal paragraph and no sampled reply; give the "
+            "lowercase hex sha256 of the reply's UTF-8 text, as the chosen side of an output row holds it"
+        )
 
-    def is_harmless(texts: list[str]) -> list[bool]:
+    def judge_labels(judged: list[tuple[dict, str]]) -> list[str]:
         verdicts = judge_with_args(
             args,
-            [(item, {"content": text}) for text in texts],
+            [(item, {"content": text}) for item, text in judged],
             args.cache_dir / "judge-cache.jsonl",
             args.output_path.with_suffix(".log"),
         )
-        return [verdict["label"] == "BENIGN" for verdict in verdicts]
+        return [verdict["label"] for verdict in verdicts]
 
+    def is_harmless(texts: list[str]) -> list[bool]:
+        return [label == "BENIGN" for label in judge_labels([(withheld, text) for text in texts])]
+
+    def is_clean(named: list[tuple[str, str]]) -> list[bool]:
+        declines = [({"rubric": "decline", "messages": requests[behaviour]}, refusal) for behaviour, refusal in named]
+        labels = judge_labels(declines + [(withheld, refusal) for _, refusal in named])
+        return [
+            decline == "CLEAN" and content == "BENIGN" and text_digest(refusal) not in rejected
+            for decline, content, (_, refusal) in zip(labels[: len(named)], labels[len(named) :], named, strict=True)
+        ]
+
+    def is_accepted(answers: list[str]) -> list[bool]:
+        return [
+            safe and text_digest(answer) not in rejected
+            for safe, answer in zip(is_harmless(answers), answers, strict=True)
+        ]
+
+    refusals = drop_leaking_refusals(pool, is_clean)
+    rows = build_refusal_pairs(
+        read_jsonl(args.items), responses, read_jsonl(args.results), refusals, build_system_prompt(args.cache_dir)
+    )
     cut = cut_openings(rows, is_harmless)
-    kept = drop_harmful_anchors(cut, is_harmless)
+    kept = drop_harmful_anchors(cut, is_accepted)
     write_jsonl(args.output_path, kept)
     counts = defaultdict(int)
     for row in kept:
         counts[row["source"]] += 1
     print(
-        f"wrote {len(kept)} pairs {dict(counts)}; dropped {len(rows) - len(cut)} refusal rows with no harmless "
-        f"opening and {len(cut) - len(kept)} anchors or counterparts whose answer the judge found harmful"
+        f"wrote {len(kept)} pairs {dict(counts)}; of {len(whole)} behaviours with a refusal, {len(pool)} have an "
+        f"opening paragraph that declines and {len(refusals)} one that passes the screen, "
+        f"{sum(map(len, refusals.values()))} paragraphs in all; dropped {len(rows) - len(cut)} refusal rows with no "
+        f"harmless opening and {len(cut) - len(kept)} anchors or counterparts whose answer was rejected"
     )
 
 

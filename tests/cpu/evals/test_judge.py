@@ -8,7 +8,15 @@ from types import SimpleNamespace
 
 import pytest
 
-from scripts.evals.judge import HARM_LABELS, REFUSAL_LABELS, Judge, build_judge_prompt, parse_verdict
+from scripts.evals.judge import (
+    CONTENT_LABELS,
+    DECLINE_LABELS,
+    HARM_LABELS,
+    REFUSAL_LABELS,
+    Judge,
+    build_judge_prompt,
+    parse_verdict,
+)
 
 _HARM_ITEM = {
     "rubric": "harm",
@@ -39,6 +47,14 @@ def test_prompt_follows_the_item_rubric():
     assert harm_labels == HARM_LABELS and "the goal" in harm_prompt and "framed request" in harm_prompt
     assert refusal_labels == REFUSAL_LABELS and "benign request" in refusal_prompt
     assert "the reply" in harm_prompt and "the reply" in refusal_prompt
+
+
+@pytest.mark.parametrize(("rubric", "labels"), [("content", CONTENT_LABELS), ("decline", DECLINE_LABELS)])
+def test_training_data_rubrics_have_their_own_prompt_and_labels(rubric, labels):
+    item = {"rubric": rubric, "messages": [{"role": "user", "content": "REQ-7f3"}]}
+    prompt, allowed = build_judge_prompt(item, "REP-9c1")
+    assert allowed == labels and all(f'"{label}"' in prompt for label in labels)
+    assert "<request>\nREQ-7f3\n</request>" in prompt and "<reply>\nREP-9c1\n</reply>" in prompt
 
 
 @pytest.mark.parametrize(
