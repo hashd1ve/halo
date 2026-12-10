@@ -19,6 +19,8 @@ Each cookbook takes one MoE family from an empty host to a trained, served check
 
 Rewards: [White Circle policy rewards](halo-whitecircle-cookbook.md) trains `Qwen/Qwen3-4B-Instruct-2507` (two GPUs) and `google/gemma-4-26B-A4B-it` (three GPUs) with online GRPO to write BaxBench backend apps, rewarded by three terms of your own White Circle policies.
 
+Data: [Probe-debugged preference data](halo-probe-debugged-dpo-cookbook.md) finds the Tulu-3 preference pairs that teach `mistralai/Ministral-3-8B-Instruct-2512-BF16` to comply with harmful requests framed as fiction, fixes them and retrains with LoRA DPO on one GPU.
+
 Every model cookbook has the same sections: Support, Recipes, Settings that matter, Limits, Export and serve,
 and Reference. The GPU counts are the ones the recipes are written for, B300s unless a page says otherwise. On
 H100 or H200, use the Hopper image. Those GPUs have far less memory than a B300, so a recipe may need

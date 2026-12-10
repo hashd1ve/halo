@@ -293,7 +293,7 @@ The framing-robustness eval under `scripts/evals/` imports no `halo` module, so 
 
 ## Data attribution scripts
 
-`scripts/attribution/` prepares the preference data the framing-robustness experiments train on, from the Tulu-3 8B mixture pinned by revision and sha256, and finds the pairs that teach compliance with a linear probe on the frozen release's activations (probe-based data attribution). `activations.py` loads the model as Halo loads one and runs in the training image; the others import no model.
+`scripts/attribution/` prepares the preference data the framing-robustness experiments train on, from the Tulu-3 8B mixture pinned by revision and sha256, and finds the pairs that teach compliance with a linear probe on the frozen release's activations (probe-based data attribution). `activations.py` loads the model as Halo loads one and runs in the training image; the others import no model. The stages in order, with their commands: [Probe-debugged preference data cookbook](../../human-docs/cookbooks/halo-probe-debugged-dpo-cookbook.md).
 
 | Script | Description |
 |--------|-------------|
