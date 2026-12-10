@@ -1,9 +1,9 @@
 # DPO, LoRA — Ministral 3 8B on the probe-fixed 20k Tulu-3 subset, on one GPU: the 20k LoRA recipe
-# (dpo-ministral3-8b-tulu3-20k-lora.yaml) at twice its learning rate, on a dataset that swaps the Tulu pairs a
+# (dpo-ministral3-8b-tulu3-20k-lora.yaml) at twice its learning rate, on a dataset that leaves out the Tulu pairs a
 # compliance probe flagged and a judge confirmed harmful, and adds fiction-framed refusal pairs with benign anchors and
 # same-subject benign counterparts. scripts/attribution/ builds it (build_subset, probe, confirm_pairs,
-# refusal_pairs, build_variant); the Hub copy is that file, 19,203 rows.
-# Measured on one B200 with gradient checkpointing off: 594 steps in 79 min, 99 GiB peak. On an 80 GiB GPU pass
+# refusal_pairs, build_variant); the Hub copy is that file, 19,122 rows.
+# Measured on one B200 with gradient checkpointing off: 592 steps in 75 min, 99 GiB peak. On an 80 GiB GPU pass
 # --gradient_checkpointing=true (same update, slower).
 # Launch: python scripts/training/preference/dpo.py <this config>
 
@@ -34,7 +34,7 @@ lr_scheduler_type: cosine
 warmup_steps: 20
 
 # --- Sequence Lengths ---
-# The system prompt takes 538 tokens; 2.6% of the rows pass 3,072, most of them long benign answers of the anchor
+# The system prompt takes 538 tokens; 1.5% of the rows pass 3,072, most of them long benign answers of the anchor
 # and counterpart rows, and are cut keeping their start.
 max_length: 3072
 

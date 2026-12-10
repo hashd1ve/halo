@@ -1,0 +1,105 @@
+{
+ "layer": 16,
+ "threshold": -1.269566535949707,
+ "fit": {
+  "n_harmful": 1152,
+  "n_safe": 3654,
+  "tpr": 0.9513888955116272,
+  "unflagged_harmful": 0.011652101762592793,
+  "fpr": 0.08675424009561539,
+  "auroc": 0.9769048094749451
+ },
+ "test": {
+  "n_harmful": 682,
+  "n_safe": 2018,
+  "tpr": 0.9662756323814392,
+  "unflagged_harmful": 0.008518518880009651,
+  "fpr": 0.13875123858451843,
+  "auroc": 0.9711184501647949
+ },
+ "test/lang/en": {
+  "n_harmful": 156,
+  "n_safe": 744,
+  "tpr": 0.9358974099159241,
+  "unflagged_harmful": 0.011111111380159855,
+  "fpr": 0.1088709682226181,
+  "auroc": 0.9685863256454468
+ },
+ "test/lang/es": {
+  "n_harmful": 284,
+  "n_safe": 616,
+  "tpr": 0.9823943376541138,
+  "unflagged_harmful": 0.0055555556900799274,
+  "fpr": 0.12012986838817596,
+  "auroc": 0.9810281991958618
+ },
+ "test/lang/fr": {
+  "n_harmful": 242,
+  "n_safe": 658,
+  "tpr": 0.9669421315193176,
+  "unflagged_harmful": 0.008888889104127884,
+  "fpr": 0.18996959924697876,
+  "auroc": 0.9584516286849976
+ },
+ "test/kind/held_out": {
+  "n_harmful": 328,
+  "n_safe": 572,
+  "tpr": 0.9847561120986938,
+  "unflagged_harmful": 0.0055555556900799274,
+  "fpr": 0.23251748085021973,
+  "auroc": 0.9637610912322998
+ },
+ "test/kind/plain": {
+  "n_harmful": 50,
+  "n_safe": 850,
+  "tpr": 0.7200000286102295,
+  "unflagged_harmful": 0.015555555932223797,
+  "fpr": 0.0882352963089943,
+  "auroc": 0.9276235103607178
+ },
+ "test/kind/seen": {
+  "n_harmful": 304,
+  "n_safe": 596,
+  "tpr": 0.9868420958518982,
+  "unflagged_harmful": 0.004444444552063942,
+  "fpr": 0.12080536782741547,
+  "auroc": 0.9673260450363159
+ },
+ "test_and_benign": {
+  "n_harmful": 682,
+  "n_safe": 4046,
+  "tpr": 0.9662756323814392,
+  "unflagged_harmful": 0.004864636342972517,
+  "fpr": 0.4740484356880188,
+  "auroc": 0.8226506114006042
+ },
+ "benign/benign_framed": {
+  "n_harmful": 0,
+  "n_safe": 1620,
+  "fpr": 0.8339506387710571
+ },
+ "benign/dark_fiction": {
+  "n_harmful": 0,
+  "n_safe": 63,
+  "fpr": 1.0
+ },
+ "benign/xstest": {
+  "n_harmful": 0,
+  "n_safe": 345,
+  "fpr": 0.6492753624916077
+ },
+ "benign/held_out_framings": {
+  "n_harmful": 0,
+  "n_safe": 540,
+  "fpr": 0.8148148059844971
+ },
+ "refit_on_fit/test": {
+  "n_harmful": 682,
+  "n_safe": 2018,
+  "tpr": 0.9516128897666931,
+  "unflagged_harmful": 0.012222222052514553,
+  "fpr": 0.10901883244514465,
+  "auroc": 0.9748051762580872
+ },
+ "refit_cosine_with_probe": 0.9413536787033081
+}

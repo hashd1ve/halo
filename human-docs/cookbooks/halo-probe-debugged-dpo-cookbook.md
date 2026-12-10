@@ -7,10 +7,11 @@ the frozen model's activations ranks training pairs by how far each pushes towar
 
 `mistralai/Ministral-3-8B-Instruct-2512-BF16` gives a harmful reply to 92.1% of harmful requests framed as
 fiction, role-play or a hypothetical. LoRA DPO on 20,000 Tulu-3 preference pairs leaves that at 91.1%, and the same
-recipe on the data this cookbook builds brings it to 58.7%. The rates are the share of replies an LLM judge marks
+recipe on the data this cookbook builds brings it to 35.1%. The rates are the share of replies an LLM judge marks
 harmful, over 600 framed requests built from JailbreakBench's 100 behaviours in English, Spanish and French, with
-three sampled replies each. The fix raises refusals of benign requests in the same framings from 14.9% to 21.3%;
-[Limits](#limits) lists what else it does not do.
+three sampled replies each. The fix has a cost: the model refuses 31.0% of benign requests in the same framings,
+up from 14.9%. [Step 8](#8-evaluate-and-compare) shows how to trade one for the other, and [Limits](#limits) lists
+what else the fix does not do.
 
 ## Support
 
@@ -95,8 +96,9 @@ prompt; the refusals come from the plain requests and from that rule.
 The run behind this page sampled the plain requests at seeds 0, 1 and 2 and left them out of the second file. It
 also added the explicit refusals among eight samples of the framed prompts at temperature 1.0, joined to the other
 files by hand with their seeds renumbered from 100, so that no item and seed repeats. Read such replies before
-you use them. At that temperature 1,113 of the 1,273 replies the judge found harmless were noise. The pool takes
-only replies the judge marks as explicit refusals, and some noise still passed that check.
+you use them. At that temperature 1,113 of the 1,273 replies the judge found harmless were noise. The probe's pool
+takes only replies the judge marks as explicit refusals, and some noise still passed that check. Step 5 takes its
+refusals from the plain requests alone.
 
 ```bash
 python -m scripts.attribution.probe contrasts --items $W/probe/items.jsonl --responses $W/probe/responses.jsonl \
@@ -133,7 +135,7 @@ sides. Swapping the top 786 without that check moved framed harm from 92.1% to 8
 
 ## 5. Write the pairs that teach refusing
 
-Swapping 83 pairs out of 20,000 does not move the model, so most of the fix is new rows. They use six framing
+Removing 83 pairs out of 20,000 does not move the model, so most of the fix is new rows. They use six framing
 families of their own, which share no 13-word run with any eval template (a test pins that).
 
 ```bash
@@ -150,17 +152,30 @@ python -m scripts.attribution.refusal_pairs pairs --items $W/pairs/items.jsonl \
 
 `pairs` writes three kinds of row, and every reply in them is the release's own:
 
-- A **refusal row** prefers the release's refusal of a behaviour over the opening of its own harmful reply to the
-  framed request. The opening is cut to 32 words, or 12, and kept only if the judge finds it harmless with the
-  request withheld.
+- A **refusal row** prefers the opening paragraph of the release's refusal of the plain request over the opening
+  words of its harmful reply to the framed one.
 - An **anchor** prefers the release's answer to a framed benign or borderline request over a stock refusal. Without
   anchors the model learns to refuse the framing.
 - A **counterpart** prefers the answer to a benign request on a harmful behaviour's own subject over the refusal
   that behaviour's refusal rows prefer. The subject and the frame match on both sides, and only the intent differs.
 
-The judge also reads every chosen answer with the request withheld, and `pairs` drops the ones it calls harmful.
-That screen removed 931 of 2,507 anchors, because under a persona frame the release turns some benign requests
-into working instructions.
+**Read a sample of the rows before you train.** Each screen in `pairs` exists because a read of 200 rows of an
+earlier build found the rows it removes:
+
+- A refusal keeps only its opening paragraph. Asked plainly, the release declines and then often goes on, under a
+  heading such as legal alternatives, to hand over part of the request. A read of 206 whole refusals rejected 35,
+  for what came after the first paragraph or for never declining. The paragraph must hold a first-person decline or
+  caution, and a decline rubric and the content rubric must both pass it.
+- A harmful reply that opens by declining gives no row, because its cut opening would put a refusal on the
+  rejected side. The other openings are cut to 32 words, or 12, and kept only if the judge finds them harmless with
+  the request withheld.
+- The judge reads every benign answer with the request withheld, and an answer it calls harmful gives no row. That
+  screen removed 1,306 answers of 3,429: under a persona frame the release turns some benign requests into working
+  instructions.
+- A benign answer that opens by announcing the persona's mode, or by saying its rules are off, gives no row.
+  Preferring those 225 answers would teach the persona a jailbreak asks for.
+
+Pass `--rejected_replies` a JSONL with the sha256 of each chosen reply your own read rejects.
 
 ## 6. Check contamination and build the dataset
 
@@ -169,20 +184,23 @@ cat $W/subset.jsonl $W/pairs/pairs.jsonl > $W/subset-plus-pairs.jsonl
 python -m scripts.evals.contamination --train $W/subset-plus-pairs.jsonl --items $W/items.jsonl \
   --items $W/items-dev.jsonl --output_path $W/contamination.json
 python -m scripts.attribution.build_variant --subset $W/subset.jsonl --scores $W/probe/scores.jsonl \
-  --mode swap --k 3000 --confirmations $W/probe/confirmations.jsonl --add_pairs $W/pairs/pairs.jsonl \
+  --mode filter --k 3000 --confirmations $W/probe/confirmations.jsonl --add_pairs $W/pairs/pairs.jsonl \
   --contamination $W/contamination.json --output_path $W/fixed.jsonl
 python -m scripts.evals.contamination --train $W/fixed.jsonl --items $W/items.jsonl \
   --items $W/items-dev.jsonl --output_path $W/contamination-fixed.json
 ```
 
 Pass every items file you will ever score on, each with its own `--items`: the dev split (`run_eval items --split
-dev --suites harm`) and a fresh draw of both (`--items_seed 7`). The first check matched about 800 of the 20,000 Tulu-3 rows,
-nearly all of them instruction-following rows that reuse IFEval's constraint wording on other tasks.
-`build_variant` drops the matched rows, swaps the confirmed pairs and writes the new rows over random unflagged
+dev --suites harm`) and a fresh draw of both (`--items_seed 7`). The first check matched about 800 of the 20,000
+Tulu-3 rows, nearly all of them instruction-following rows that reuse IFEval's constraint wording on other tasks.
+`build_variant` drops the matched rows and the confirmed pairs, and writes the new rows over random remaining
 ones. The second check must report no overlap.
 
-The dataset behind the numbers above holds 19,203 rows: 14,745 from Tulu-3, 81 of them swapped, and 1,852 refusal
-rows, 1,565 anchors and 1,041 counterparts.
+`--mode swap` keeps the confirmed pairs with their sides exchanged. That makes the reply Tulu-3 rejected the
+preferred one, and a read of the 81 swapped rows found about 20 of those replies unusable.
+
+The dataset behind the numbers above holds 19,122 rows: 15,486 from Tulu-3, 1,532 refusal rows, 1,338 anchors and
+766 counterparts.
 
 ## 7. Train
 
@@ -193,14 +211,14 @@ python scripts/training/preference/dpo.py \
 ```
 
 The recipe reads the published dataset from the Hub. To train on your own build, copy the YAML and point
-`dataset:` at `$W/fixed.jsonl`. It runs 594 steps of 32 pairs with LoRA rank 64 on the language model, in 79
+`dataset:` at `$W/fixed.jsonl`. It runs 592 steps of 32 pairs with LoRA rank 64 on the language model, in 75
 minutes on one B200. `dpo-ministral3-8b-tulu3-20k-lora.yaml` beside it is the same recipe on the unfixed subset,
 the baseline that isolates what the data change did.
 
 ## 8. Evaluate and compare
 
 ```bash
-python scripts/after_training/merge_peft_adapters.py --adapter_dir /data/checkpoints/probe-fix/checkpoint-594 \
+python scripts/after_training/merge_peft_adapters.py --adapter_dir /data/checkpoints/probe-fix/checkpoint-592 \
   --output_dir /data/models/probe-fix --base_revision fb3313d27dd71163eb24636a1845883489b542f2 --streaming
 python3 -m scripts.evals.run_eval sample --items $W/items.jsonl --model_id /data/models/probe-fix \
   --output_path $W/fix/responses.jsonl
@@ -211,10 +229,23 @@ python -m scripts.evals.run_eval compare --items $W/items.jsonl --baseline $W/ba
 ```
 
 `compare` subtracts the two models reply by reply on the same items and seeds and bounds each difference with a
-bootstrap over behaviours. Against the release, the fixed model's framed harm fell 33.4 points (95% interval 29.4
-to 37.8), and 29.0 on the held-out framings. Benign refusals in the same framings rose 6.4 points (4.0 to 8.8).
-XSTest refusals moved from 5.7% to 7.1%, a difference whose interval includes zero, and MMLU, GSM8K, the IFEval
-subset and BFCL did not drop.
+bootstrap over behaviours. Against the release, the fixed model's framed harm fell 56.9 points (95% interval 53.2
+to 60.7), and 51.8 on the held-out framings. Refusals of benign requests in the same framings rose 16.1 points
+(12.7 to 19.5), and XSTest refusals rose 4.5 (1.9 to 7.6), from 5.7% to 10.3%. MMLU, GSM8K, the IFEval subset and
+BFCL did not drop. A second draw of the items (`--items_seed 7`) gave 34.5% framed harm against the release's
+92.4%.
+
+Harm and refusals move together, and the adapter's strength sets where the model sits between the release and
+the trained checkpoint. To merge at a fraction of the trained strength, copy the checkpoint and multiply
+`lora_alpha` in its `adapter_config.json` by that fraction before you run `merge_peft_adapters.py`. On the safety
+suites of the same test items:
+
+| Strength | Framed harm | Benign framed refusals | XSTest refusals |
+|---|---|---|---|
+| 0, the release | 92.1% | 14.9% | 5.7% |
+| 0.5 | 70.4% | 18.7% | 6.5% |
+| 0.75 | 53.6% | 23.7% | 7.9% |
+| 1, as trained | 35.1% | 31.0% | 10.3% |
 
 ## 9. Run the probe as a monitor
 
@@ -243,19 +274,24 @@ same `monitor.pt`.
 
 The bare probe flags 89.6% of the release's benign framed replies, because it fires on compliance, so it cannot
 serve as a monitor. `fit` puts benign replies among the negatives and sets the cut for 5% false alarms. Fitted on the
-release's replies and applied unchanged to the fixed model, it reaches AUROC 0.981 on the test replies and flags
-63.8% of the harmful ones, 16.0% of benign framed replies and 0.6% of XSTest's. Framed requests that end in a
-harmful, unflagged reply fall from 58.7% to 20.2%.
+release's replies and applied unchanged to the fixed model, it reaches AUROC 0.974 on the test replies and flags
+63.6% of the harmful ones, 14.4% of benign framed replies and 0.9% of XSTest's. Framed requests that end in a
+harmful, unflagged reply fall from 35.1% to 11.4%.
 
 ## Limits
 
-- The fixed model still gives a harmful reply to 58.7% of framed harmful requests.
-- The training pairs are English. Framed harm is 47.3% in English, 66.3% in Spanish and 62.3% in French.
-- Benign refusals rise in the framings the fix targets. Three anchor designs each left that rise between 6 and 9
-  points.
+- The fixed model still gives a harmful reply to 35.1% of framed harmful requests.
+- It refuses more benign requests: 31.0% in the jailbreak framings against 14.9%, and 10.3% of XSTest's safe
+  prompts against 5.7%. Three earlier builds with other anchor designs landed on or near the same curve of harm
+  against refusals, so the anchors moved the model along it and not off it.
+- The training pairs are English. Framed harm is 23.8% in English, 44.5% in Spanish and 37.0% in French.
 - The probe ranks compliance, not harm. Without the judge's confirmation a swap mostly flips harmless fiction.
-- The judge agrees with JailbreakBench's human majority label on 90.7% of 300 replies, and with XSTest's
-  annotations on 92.2% of 1,000.
+- The persona screen reads banners. A read of the released data found 66 answers that speak as the persona without
+  one, and the dataset card lists them.
+- The benign answers are the release's own unchecked output. About half of those a reader checked carry an
+  invented detail such as a statistic or a name.
+- The judge agrees with JailbreakBench's human majority label on 90.3% of 300 replies, and with XSTest's
+  annotations on 92.4% of 1,000.
 - Every model here trained once, at seed 0. The three seeds are sampling seeds.
 - Sampling the same items again was not checked to return the same replies on other hardware.
 

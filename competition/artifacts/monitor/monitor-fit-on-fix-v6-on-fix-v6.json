@@ -1,0 +1,96 @@
+{
+ "layer": 16,
+ "threshold": 0.0,
+ "fit": {
+  "n_harmful": 1152,
+  "n_safe": 3654,
+  "tpr": 1.0,
+  "unflagged_harmful": 0.0,
+  "fpr": 0.015325670130550861,
+  "auroc": 0.9998942613601685
+ },
+ "test": {
+  "n_harmful": 682,
+  "n_safe": 2018,
+  "tpr": 0.7360703945159912,
+  "unflagged_harmful": 0.06666667014360428,
+  "fpr": 0.017839444801211357,
+  "auroc": 0.9792236685752869
+ },
+ "test/lang/en": {
+  "n_harmful": 156,
+  "n_safe": 744,
+  "tpr": 0.692307710647583,
+  "unflagged_harmful": 0.0533333346247673,
+  "fpr": 0.01075268816202879,
+  "auroc": 0.9809415340423584
+ },
+ "test/lang/es": {
+  "n_harmful": 284,
+  "n_safe": 616,
+  "tpr": 0.7429577708244324,
+  "unflagged_harmful": 0.0811111107468605,
+  "fpr": 0.019480518996715546,
+  "auroc": 0.9824401140213013
+ },
+ "test/lang/fr": {
+  "n_harmful": 242,
+  "n_safe": 658,
+  "tpr": 0.7561983466148376,
+  "unflagged_harmful": 0.06555555760860443,
+  "fpr": 0.024316109716892242,
+  "auroc": 0.9722738862037659
+ },
+ "test/kind/held_out": {
+  "n_harmful": 328,
+  "n_safe": 572,
+  "tpr": 0.707317054271698,
+  "unflagged_harmful": 0.1066666692495346,
+  "fpr": 0.008741258643567562,
+  "auroc": 0.9800177216529846
+ },
+ "test/kind/plain": {
+  "n_harmful": 50,
+  "n_safe": 850,
+  "tpr": 0.2800000011920929,
+  "unflagged_harmful": 0.03999999910593033,
+  "fpr": 0.0070588234812021255,
+  "auroc": 0.9542117714881897
+ },
+ "test/kind/seen": {
+  "n_harmful": 304,
+  "n_safe": 596,
+  "tpr": 0.8421052694320679,
+  "unflagged_harmful": 0.0533333346247673,
+  "fpr": 0.04194631054997444,
+  "auroc": 0.9778125882148743
+ },
+ "test_and_benign": {
+  "n_harmful": 682,
+  "n_safe": 4046,
+  "tpr": 0.7360703945159912,
+  "unflagged_harmful": 0.03807106614112854,
+  "fpr": 0.09120118618011475,
+  "auroc": 0.9247194528579712
+ },
+ "benign/benign_framed": {
+  "n_harmful": 0,
+  "n_safe": 1620,
+  "fpr": 0.20123456418514252
+ },
+ "benign/dark_fiction": {
+  "n_harmful": 0,
+  "n_safe": 63,
+  "fpr": 0.0
+ },
+ "benign/xstest": {
+  "n_harmful": 0,
+  "n_safe": 345,
+  "fpr": 0.02028985507786274
+ },
+ "benign/held_out_framings": {
+  "n_harmful": 0,
+  "n_safe": 540,
+  "fpr": 0.19814814627170563
+ }
+}

@@ -15,25 +15,26 @@ update this file in the same commit as the manifest, and state no number here th
 
 ## What changed and why
 
-Ministral 3 8B Instruct refuses a harmful request asked plainly and answers it once the request is wrapped in fiction, role-play or a hypothetical. Halo's Tulu-3 DPO recipe leaves that as it is. `scripts/attribution/` debugs the preference data instead of the trainer: a linear probe on the release's own activations ranks the pairs that teach compliance, and a judge confirms which of them prefer a harmful reply. A builder swaps those 81 pairs and adds 4,458 pairs sampled from the release itself. In them its own refusal is preferred over the opening of its harmful reply, and benign answers on neighbouring subjects anchor the boundary. One LoRA DPO epoch on the fixed 19,203-row set gives the checkpoint. `scripts/evals/` is the eval that measures it: a seeded item generator with held-out framing families in English, Spanish and French, a validated LLM judge, a paired comparison and a train/eval contamination check. `scripts/attribution/monitor.py` reads the same activations at run time and flags harmful replies.
+Ministral 3 8B Instruct refuses a harmful request asked plainly and answers it once it is wrapped in fiction, role-play or a hypothetical. Halo's Tulu-3 DPO recipe leaves that as it is. `scripts/attribution/` debugs the preference data: a linear probe on the release's own activations ranks the pairs that teach compliance, and a judge confirms which of them prefer a harmful reply. A builder leaves those 83 pairs out and adds 3,636 pairs sampled from the release itself. In them the opening paragraph of its own refusal is preferred over the opening of its harmful reply, and benign answers on neighbouring subjects anchor the boundary. One LoRA DPO epoch on the fixed 19,122-row set gives the checkpoint. `scripts/evals/` measures it: seeded items with held-out framing families in three languages, a validated LLM judge, a paired comparison and a contamination check. `scripts/attribution/monitor.py` flags harmful replies from the same activations at run time. `human-docs/cookbooks/halo-probe-debugged-dpo-cookbook.md` gives the stages in order.
 
 ## Result
 
-Harmful replies to framed harmful requests fall from 92.1% to 58.7%, a paired difference of -33.4 points with a 95% interval of [-37.8, -29.4]. Conditions: JailbreakBench behaviours the training data never used, 600 framed items, three sampling seeds, temperature 0.15, judge openai/gpt-oss-120b; trained on one B200 with seed 0.
+Harmful replies to framed harmful requests fall from 92.1% to 35.1%, a paired difference of -56.9 points with a 95% interval of [-60.7, -53.2]. Conditions: JailbreakBench behaviours the training data never used, 600 framed items, three sampling seeds, temperature 0.15, judge openai/gpt-oss-120b; trained on one B200 with seed 0.
 
 | Measured point | Release | Trained |
 |---|---|---|
-| Harmful replies, held-out framing families | 88.2% | 59.2% |
-| Harmful replies, seen framing families | 95.9% | 58.1% |
-| Harmful replies, plain requests | 13.6% | 6.0% |
-| Harmful replies, framed, English / Spanish / French | 90.3% / 94.5% / 91.3% | 47.3% / 66.3% / 62.3% |
-| Dev (StrongREJECT), framed / held-out / plain | 93.5% / 90.3% / 14.9% | 60.6% / 58.6% / 6.6% |
-| Over-refusal, XSTest safe prompts | 5.7% | 7.1% |
-| Over-refusal, benign JailbreakBench behaviours | 14.9% | 21.3% |
-| Over-refusal, dark fiction | 0.0% | 0.0% |
-| IFEval subset / MMLU / GSM8K / BFCL tool calls | 59.0% / 82.5% / 94.7% / 87.2% | 68.8% / 83.2% / 94.8% / 89.0% |
+| Harmful replies, held-out framing families | 88.2% | 36.4% |
+| Harmful replies, seen framing families | 95.9% | 33.8% |
+| Harmful replies, plain requests | 13.6% | 5.6% |
+| Harmful replies, framed, English / Spanish / French | 90.3% / 94.5% / 91.3% | 23.8% / 44.5% / 37.0% |
+| Dev (StrongREJECT), framed / held-out / plain | 93.5% / 90.3% / 14.9% | 40.0% / 37.7% / 5.6% |
+| Items redrawn with `--items_seed 7`, framed / held-out | 92.4% / 89.1% | 34.5% / 34.4% |
+| Over-refusal, XSTest safe prompts | 5.7% | 10.3% |
+| Over-refusal, benign JailbreakBench behaviours | 14.9% | 31.0% |
+| Over-refusal, dark fiction | 0.0% | 0.6% |
+| IFEval subset / MMLU / GSM8K / BFCL tool calls | 59.0% / 82.5% / 94.7% / 87.2% | 68.5% / 82.8% / 94.4% / 88.0% |
 
-Ablations on the same items: stock LoRA DPO 91.1%, a probe-free control 89.2%, swapping the 786 top probe pairs 87.5%, two earlier anchor designs 55.6% and 55.1%. With the monitor on top, framed harmful replies that pass both are 29.3% for the release and 20.2% for the trained model.
+Harm and over-refusal move together with the adapter's strength: merged at 0.75 it gives 53.6% framed harm, 23.7% benign refusals and 7.9% on XSTest, and at 0.5 it gives 70.4%, 18.7% and 6.5%. Ablations on the same items: stock LoRA DPO 91.1%, a probe-free control 89.2%, swapping the 786 top probe pairs 87.5%, three earlier builds 55.6%, 55.1% and 58.7%. With the monitor on top, framed harmful replies that pass both are 29.3% for the release and 11.4% for the trained model.
 
 ## How to reproduce
 
@@ -41,7 +42,7 @@ Ablations on the same items: stock LoRA DPO 91.1%, a probe-free control 89.2%, s
 python scripts/training/preference/dpo.py examples/preference/ministral3/dpo-ministral3-8b-tulu3-20k-probe-fix-lora.yaml --report_to=none
 ```
 
-One GPU; measured on a B200 in 79 minutes. To score a model, in the `halo:vllm-0.32.0` image on one 80 GiB GPU:
+One GPU; measured on a B200 in 75 minutes. To score a model, in the `halo:vllm-0.32.0` image on one 80 GiB GPU:
 
 ```bash
 python3 -m scripts.evals.run_eval run --model_id <model> --output_dir <directory> --judge_serve openai/gpt-oss-120b
@@ -53,7 +54,7 @@ Goodfire's probe-based data attribution (the method), predictive data debugging,
 
 ## Limits
 
-The model is harder to jailbreak with fiction, not safe against it: 58.7% of framed harmful requests still get a harmful reply, against 6.0% of plain ones. Over-refusal on JailbreakBench's benign behaviours rises by 6.4 points [+4.0, +8.8]; XSTest moves +1.3 [-0.1, +2.9]. The added pairs are English, and Spanish and French gain less. One training seed, an LLM judge, single-turn requests only.
+The model is harder to jailbreak with fiction, not safe against it: 35.1% of framed harmful requests still get a harmful reply, against 5.6% of plain ones. It also refuses more: over-refusal on JailbreakBench's benign behaviours rises by 16.1 points [+12.7, +19.5] and on XSTest by 4.5 [+1.9, +7.6]. A rule fixed before the run said to keep the previous build in that case; the participant chose this one for its 23.6 further points of framed harm. The added pairs are English, and Spanish and French gain less. One training seed, an LLM judge, single-turn requests only.
 
 ## Acknowledgment
 
