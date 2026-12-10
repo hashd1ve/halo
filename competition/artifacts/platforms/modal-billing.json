@@ -1,0 +1,9 @@
+{
+ "command": "modal billing report --start 2026-12-01 --end 2026-12-11 --json, rows of the app halo-ft-gptoss, read on 2026-12-10",
+ "usd_by_day": {
+  "2026-12-04": 178.9,
+  "2026-12-05": 36.89,
+  "2026-12-08": 1.27
+ },
+ "usd_total": 217.06
+}

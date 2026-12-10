@@ -1,0 +1,9 @@
+Each split regenerated from its seed with scripts/before_training/generate_program_output.py at commit 317fd213
+(Python 3.12.8, macOS arm64, 2026-12-10) and compared byte for byte (cmp) with the stored file. --exclude names the
+stored splits generated before it.
+
+split  arguments                                                                            result     sha256 of the stored file
+test   --count 125 --seed 1000 --bands 20:60 60:120 120:250 250:400                         IDENTICAL  36f3e4b8a2fcb435940742f0f0f8b501ee695dab94cdf39f46b9d486748c89b0
+dev    --count 75 --seed 2000 --bands 20:60 60:120 120:250 250:400 --exclude test.jsonl     IDENTICAL  43d9f37ebcf53dc70d1a5a346e31a2ea3c93f7b175e2dfb22ab4d4c02b581171
+hard   --count 141 --seed 5000 --bands 400:800 --exclude train.jsonl dev.jsonl test.jsonl   IDENTICAL  9426be33042379c4a91faa9b749481abca524aa2ce8eb60faede9393ecee2e27
+train  --count 1500 --seed 3000 --bands 20:60 60:120 120:250 250:400 --exclude test.jsonl dev.jsonl IDENTICAL  0aaa0fcf527fabbc539ff28da3bc3a4def9fbfbe0fc12c21cd28c04d8ad6c1d2

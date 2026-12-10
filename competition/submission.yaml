@@ -84,14 +84,15 @@ result:
   value: 85.73       # the same WITH it
   repeats: 3     # how many times you measured each side. At least 3.
   seed: 42
-  conditions: >-    # anything else
+  conditions: >-    # anything else that fixes the measurement: batch size, context length, sampling settings
     Test split: 500 generated tasks whose calls execute 20 to 399 lines (generator seed 1000), no program shared
     with train or dev. Baseline is the release (bf16 mirror unsloth/gpt-oss-20b-BF16, weights identical to the
     dequantized openai/gpt-oss-20b); value is the looped adapter at 3 passes, the pass count chosen on dev. Both at
     medium reasoning effort, the release's default and its best effort on dev. 3 sampling seeds (0, 1, 2) per model,
     accuracy is the mean over tasks of the per-task mean over seeds. Temperature 1.0, top_p 1.0, at most 16,384
-    generated tokens in a 20,480-token context, 256 concurrent sequences, vLLM 0.32.0 in halo:vllm-0.32.0 on one
-    H200. Paired bootstrap over tasks: +3.40 points, 95% interval [+1.3, +5.5]. Training seed 42 (result.seed). that fixes the measurement: batch size, context length, sampling settings
+    generated tokens in a 20,480-token context, 256 concurrent sequences, vLLM 0.32.0 in Halo 1.3.0's vLLM image
+    (vllm-0.32.0-1.3.0) on one H200. Paired bootstrap over tasks: +3.40 points, 95% interval [+1.3, +5.5]. Training
+    seed 42 (result.seed).
   # Every point you measured, slowdowns included, and every point your category requires. A submission that
   # leaves one out isn't judged. For SFT step time the required points are sequence lengths 1k, 2k, 4k, 8k,
   # 16k and 32k, each at batch size 1 and at the largest batch that fits. Long-context work also needs 64k
@@ -200,11 +201,14 @@ finetune:
 # much, and why. A platform you don't disclose there can't count toward its partner's track.
 partner:
   used: >-          # which partner platforms you used, and for what
-    Nebius Token Factory: gpt-oss-120b as the teacher, 29,826 graded replies (44.9M completion tokens) behind the
-    training traces and the calibration. Modal: H200 jobs for the held-out evals, the later training rounds, the
-    vLLM speed runs, the mechanism analysis and the clean-checkout smoke run of the eval command. Also used and
-    disclosed in the writeup, outside these tracks: Hugging Face Jobs (H200) for the first training rounds and
-    evals, and OpenRouter for a planning eval of the base model (900 replies).
+    Nebius Token Factory: gpt-oss-120b as the teacher, 34,326 graded replies (61.6M completion tokens): 29,826
+    behind the training traces and the calibration, and 4,500 that score the teacher on the test split as a
+    reference (77.0%, 93.6% and 87.7% at low, medium and high effort; competition/artifacts/analysis/teacher_test.txt).
+    Modal: H200 jobs for the held-out evals, the later training rounds, the vLLM speed runs, the mechanism analysis
+    and the clean-checkout smoke run of the eval command, 217 USD on the billing report
+    (competition/artifacts/platforms/modal-billing.json). Also used and disclosed in the writeup, outside these
+    tracks: Hugging Face Jobs (H200) for the first training rounds and evals, and OpenRouter for a planning eval of
+    the base model (900 replies).
   url: ""           # where to look at what you built, for example a demo
   video: ""
 
@@ -249,13 +253,16 @@ writeup: ""         # address of your writeup on your HuggingFace Space or on Lo
 artifacts: ["competition/artifacts"]       # paths with logs, traces or profiles
 agents: [{name: "Claude Code", model: "claude-opus-5-5"}, {name: "Claude Code", model: "claude-fable-5-2"}]  # coding agents used: - {name: "Claude Code", model: "..."}
 notes: >-           # free form: anything else the judges should know
-  The eval runs in the public vLLM image, public.ecr.aws/whitecircle/halo:vllm-0.32.0, from the repository root:
-  the looped model is built from vLLM's own gpt-oss layers, which the Halo training image does not ship. Without
+  The eval runs in the public vLLM image of Halo 1.3.0, the release base_commit is on,
+  public.ecr.aws/whitecircle/halo:vllm-0.32.0-1.3.0, from the repository root: the looped model is built from
+  vLLM's own gpt-oss layers, which the Halo training image does not ship. Every reported number comes from that
+  build, pulled under the tag vllm-0.32.0, which moved to the 1.3.1 build on Dec 9. Without
   --adapter the same command scores the base model; the looped span and gate rank are read from the adapter.
   The scripts are new, so the command has no counterpart on base_commit: the comparison is the base model through
   the same command. One run covers 3 efforts and 3 seeds (56 minutes on an H200 for the looped model, 47 for the
   release); --limit 100 --seeds 0 gives a quick pass. Fresh items: generate_program_output.py with any new --seed
-  writes a split the eval reads with --problems. competition/artifacts holds every eval summary, the audits
+  writes a split the eval reads with --problems, and the four splits regenerate byte for byte from their seeds
+  (competition/artifacts/analysis/split_regeneration.txt). competition/artifacts holds every eval summary, the audits
   (headline, by executed lines, grading, overlap), the mechanism analysis, the speed runs, both training logs and a
   smoke run of this command from a clean checkout. Negative results (a cheaper span, per-pass adapters, two-phase
   training, LoopCD, offline GRPO, a per-task pass router) are in the writeup with their numbers.

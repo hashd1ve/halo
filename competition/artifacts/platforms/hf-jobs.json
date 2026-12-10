@@ -1,0 +1,365 @@
+{
+ "source": "https://huggingface.co/api/jobs/<account>/<id> for every job of this project, read on 2026-12-10",
+ "jobs": [
+  {
+   "id": "6b1201e39a452457e1865481",
+   "name": "loop-identity-latency",
+   "flavor": "h200",
+   "image": "public.ecr.aws/whitecircle/halo:hopper",
+   "created": "2026-12-03T23:57:23.698Z",
+   "running_secs": 1657,
+   "total_secs": 1662,
+   "stage": "COMPLETED"
+  },
+  {
+   "id": "6b1201e69a452457e1865484",
+   "name": "halo-cpu-tier",
+   "flavor": "cpu-xl",
+   "image": "public.ecr.aws/whitecircle/halo:hopper",
+   "created": "2026-12-03T23:57:26.336Z",
+   "running_secs": 5395,
+   "total_secs": 5400,
+   "stage": "ERROR"
+  },
+  {
+   "id": "6b1206b99a452457e186595b",
+   "name": "pair1-control",
+   "flavor": "h200",
+   "image": "public.ecr.aws/whitecircle/halo:hopper",
+   "created": "2026-12-04T00:18:01.018Z",
+   "running_secs": 291,
+   "total_secs": 296,
+   "stage": "ERROR"
+  },
+  {
+   "id": "6b1206f09a452457e18659a8",
+   "name": "pair1-loop-8-16",
+   "flavor": "h200",
+   "image": "public.ecr.aws/whitecircle/halo:hopper",
+   "created": "2026-12-04T00:18:56.980Z",
+   "running_secs": null,
+   "total_secs": null,
+   "stage": "CANCELED"
+  },
+  {
+   "id": "6b120740eac0109646acdf75",
+   "name": "decode-profile",
+   "flavor": "h200",
+   "image": "public.ecr.aws/whitecircle/halo:hopper",
+   "created": "2026-12-04T00:20:16.702Z",
+   "running_secs": null,
+   "total_secs": null,
+   "stage": "CANCELED"
+  },
+  {
+   "id": "6b12085feac0109646ace0ba",
+   "name": "pair1-control",
+   "flavor": "h200",
+   "image": "public.ecr.aws/whitecircle/halo:hopper",
+   "created": "2026-12-04T00:25:03.643Z",
+   "running_secs": null,
+   "total_secs": null,
+   "stage": "CANCELED"
+  },
+  {
+   "id": "6b120861eac0109646ace0bf",
+   "name": "pair1-loop",
+   "flavor": "h200",
+   "image": "public.ecr.aws/whitecircle/halo:hopper",
+   "created": "2026-12-04T00:25:05.442Z",
+   "running_secs": null,
+   "total_secs": null,
+   "stage": "CANCELED"
+  },
+  {
+   "id": "6b120a97eac0109646ace9bc",
+   "name": "vllm-loop-smoke",
+   "flavor": "h200",
+   "image": "public.ecr.aws/whitecircle/halo:vllm-0.32.0",
+   "created": "2026-12-04T00:34:31.885Z",
+   "running_secs": 8,
+   "total_secs": 14,
+   "stage": "ERROR"
+  },
+  {
+   "id": "6b120b129a452457e1866661",
+   "name": "vllm-loop-smoke",
+   "flavor": "h200",
+   "image": "public.ecr.aws/whitecircle/halo:vllm-0.32.0",
+   "created": "2026-12-04T00:36:34.162Z",
+   "running_secs": 64,
+   "total_secs": 71,
+   "stage": "ERROR"
+  },
+  {
+   "id": "6b120c549a452457e1866ae8",
+   "name": "vllm-loop-smoke",
+   "flavor": "h200",
+   "image": "public.ecr.aws/whitecircle/halo:vllm-0.32.0",
+   "created": "2026-12-04T00:41:56.059Z",
+   "running_secs": 69,
+   "total_secs": 74,
+   "stage": "ERROR"
+  },
+  {
+   "id": "6b120d9d9a452457e1866b92",
+   "name": "vllm-loop-smoke",
+   "flavor": "h200",
+   "image": "public.ecr.aws/whitecircle/halo:vllm-0.32.0",
+   "created": "2026-12-04T00:47:25.292Z",
+   "running_secs": 1139,
+   "total_secs": 1146,
+   "stage": "COMPLETED"
+  },
+  {
+   "id": "6b1212a59a452457e18670b1",
+   "name": "release-dev-vllm",
+   "flavor": "h200",
+   "image": "public.ecr.aws/whitecircle/halo:vllm-0.32.0",
+   "created": "2026-12-04T01:08:53.072Z",
+   "running_secs": 2129,
+   "total_secs": 2135,
+   "stage": "COMPLETED"
+  },
+  {
+   "id": "6b121ad1eac0109646ad02b9",
+   "name": "pair1-eval-vllm",
+   "flavor": "h200",
+   "image": "public.ecr.aws/whitecircle/halo:vllm-0.32.0",
+   "created": "2026-12-04T01:43:45.142Z",
+   "running_secs": 5493,
+   "total_secs": 5498,
+   "stage": "COMPLETED"
+  },
+  {
+   "id": "6b121ad79a452457e1867b5b",
+   "name": "pair1-xcheck-hf",
+   "flavor": "h200",
+   "image": "public.ecr.aws/whitecircle/halo:hopper",
+   "created": "2026-12-04T01:43:51.761Z",
+   "running_secs": 70,
+   "total_secs": 76,
+   "stage": "COMPLETED"
+  },
+  {
+   "id": "6b121d62eac0109646ad0679",
+   "name": "round2-loop-sampled",
+   "flavor": "h200",
+   "image": "public.ecr.aws/whitecircle/halo:hopper",
+   "created": "2026-12-04T01:54:42.021Z",
+   "running_secs": 3813,
+   "total_secs": 3821,
+   "stage": "COMPLETED"
+  },
+  {
+   "id": "6b122cd29a452457e1869e5c",
+   "name": "round2-eval-vllm",
+   "flavor": "h200",
+   "image": "public.ecr.aws/whitecircle/halo:vllm-0.32.0",
+   "created": "2026-12-04T03:00:34.164Z",
+   "running_secs": 3443,
+   "total_secs": 3448,
+   "stage": "COMPLETED"
+  },
+  {
+   "id": "6b12665beac0109646ad808d",
+   "name": "round3-control",
+   "flavor": "h200",
+   "image": "public.ecr.aws/whitecircle/halo:hopper",
+   "created": "2026-12-04T07:06:03.494Z",
+   "running_secs": 5906,
+   "total_secs": 5910,
+   "stage": "COMPLETED"
+  },
+  {
+   "id": "6b126664eac0109646ad80a8",
+   "name": "round3-loop",
+   "flavor": "h200",
+   "image": "public.ecr.aws/whitecircle/halo:hopper",
+   "created": "2026-12-04T07:06:12.256Z",
+   "running_secs": 8908,
+   "total_secs": 8917,
+   "stage": "COMPLETED"
+  },
+  {
+   "id": "6b1266a29a452457e186f099",
+   "name": "checks-cpu",
+   "flavor": "cpu-xl",
+   "image": "public.ecr.aws/whitecircle/halo:hopper",
+   "created": "2026-12-04T07:07:14.179Z",
+   "running_secs": 366,
+   "total_secs": 373,
+   "stage": "COMPLETED"
+  },
+  {
+   "id": "6b126907eac0109646ad8865",
+   "name": "checks-cpu-2",
+   "flavor": "cpu-xl",
+   "image": "public.ecr.aws/whitecircle/halo:hopper",
+   "created": "2026-12-04T07:17:27.351Z",
+   "running_secs": 380,
+   "total_secs": 386,
+   "stage": "COMPLETED"
+  },
+  {
+   "id": "6b126b339a452457e186fde3",
+   "name": "checks-cpu-3",
+   "flavor": "cpu-xl",
+   "image": "public.ecr.aws/whitecircle/halo:hopper",
+   "created": "2026-12-04T07:26:43.028Z",
+   "running_secs": 898,
+   "total_secs": 905,
+   "stage": "COMPLETED"
+  },
+  {
+   "id": "6b126fab9a452457e187092c",
+   "name": "checks-cpu-4",
+   "flavor": "cpu-xl",
+   "image": "public.ecr.aws/whitecircle/halo:hopper",
+   "created": "2026-12-04T07:45:47.453Z",
+   "running_secs": 989,
+   "total_secs": 996,
+   "stage": "COMPLETED"
+  },
+  {
+   "id": "6b127e089a452457e1872df5",
+   "name": "round3-eval-control",
+   "flavor": "h200",
+   "image": "public.ecr.aws/whitecircle/halo:vllm-0.32.0",
+   "created": "2026-12-04T08:47:04.531Z",
+   "running_secs": 1770,
+   "total_secs": 1775,
+   "stage": "COMPLETED"
+  },
+  {
+   "id": "6b12897e9a452457e1875766",
+   "name": "round3-eval-loop-x1",
+   "flavor": "h200",
+   "image": "public.ecr.aws/whitecircle/halo:vllm-0.32.0",
+   "created": "2026-12-04T09:35:58.072Z",
+   "running_secs": 1806,
+   "total_secs": 1812,
+   "stage": "COMPLETED"
+  },
+  {
+   "id": "6b12897feac0109646adec87",
+   "name": "round3-eval-loop-x2",
+   "flavor": "h200",
+   "image": "public.ecr.aws/whitecircle/halo:vllm-0.32.0",
+   "created": "2026-12-04T09:35:59.485Z",
+   "running_secs": 2195,
+   "total_secs": 2202,
+   "stage": "COMPLETED"
+  },
+  {
+   "id": "6b128980eac0109646adec91",
+   "name": "round3-eval-loop-x3",
+   "flavor": "h200",
+   "image": "public.ecr.aws/whitecircle/halo:vllm-0.32.0",
+   "created": "2026-12-04T09:36:00.866Z",
+   "running_secs": 2598,
+   "total_secs": 2605,
+   "stage": "COMPLETED"
+  },
+  {
+   "id": "6b129849aacec4560616116d",
+   "name": "round4-loop-10-14",
+   "flavor": "h200",
+   "image": "public.ecr.aws/whitecircle/halo:hopper",
+   "created": "2026-12-04T10:39:05.412Z",
+   "running_secs": 7564,
+   "total_secs": 7572,
+   "stage": "COMPLETED"
+  },
+  {
+   "id": "6b131ee45f905d980056f165",
+   "name": "rl2-control-dev",
+   "flavor": "h200",
+   "image": "public.ecr.aws/whitecircle/halo:vllm-0.32.0",
+   "created": "2026-12-04T20:13:24.848Z",
+   "running_secs": 1821,
+   "total_secs": 1829,
+   "stage": "COMPLETED"
+  },
+  {
+   "id": "6b131ee65f905d980056f171",
+   "name": "rl2-control-hard",
+   "flavor": "h200",
+   "image": "public.ecr.aws/whitecircle/halo:vllm-0.32.0",
+   "created": "2026-12-04T20:13:26.408Z",
+   "running_secs": 2017,
+   "total_secs": 2024,
+   "stage": "COMPLETED"
+  },
+  {
+   "id": "6b131ef0dccc34da944f087a",
+   "name": "budget-control-dev",
+   "flavor": "h200",
+   "image": "public.ecr.aws/whitecircle/halo:vllm-0.32.0",
+   "created": "2026-12-04T20:13:36.558Z",
+   "running_secs": 888,
+   "total_secs": 892,
+   "stage": "COMPLETED"
+  },
+  {
+   "id": "6b131ef25f905d980056f1bd",
+   "name": "budget-x2-dev",
+   "flavor": "h200",
+   "image": "public.ecr.aws/whitecircle/halo:vllm-0.32.0",
+   "created": "2026-12-04T20:13:38.070Z",
+   "running_secs": 1077,
+   "total_secs": 1081,
+   "stage": "COMPLETED"
+  },
+  {
+   "id": "6b131ef3dccc34da944f088b",
+   "name": "budget-x3-dev",
+   "flavor": "h200",
+   "image": "public.ecr.aws/whitecircle/halo:vllm-0.32.0",
+   "created": "2026-12-04T20:13:39.482Z",
+   "running_secs": 1326,
+   "total_secs": 1333,
+   "stage": "COMPLETED"
+  },
+  {
+   "id": "6b131ef45f905d980056f1d3",
+   "name": "budget-control-hard",
+   "flavor": "h200",
+   "image": "public.ecr.aws/whitecircle/halo:vllm-0.32.0",
+   "created": "2026-12-04T20:13:40.902Z",
+   "running_secs": 1068,
+   "total_secs": 1075,
+   "stage": "COMPLETED"
+  },
+  {
+   "id": "6b131ef6dccc34da944f08a6",
+   "name": "budget-x2-hard",
+   "flavor": "h200",
+   "image": "public.ecr.aws/whitecircle/halo:vllm-0.32.0",
+   "created": "2026-12-04T20:13:42.348Z",
+   "running_secs": 1248,
+   "total_secs": 1251,
+   "stage": "COMPLETED"
+  },
+  {
+   "id": "6b131ef75f905d980056f1e4",
+   "name": "budget-x3-hard",
+   "flavor": "h200",
+   "image": "public.ecr.aws/whitecircle/halo:vllm-0.32.0",
+   "created": "2026-12-04T20:13:43.787Z",
+   "running_secs": 1531,
+   "total_secs": 1535,
+   "stage": "COMPLETED"
+  },
+  {
+   "id": "6b13345b5f905d9800574f1a",
+   "name": "spec-accept",
+   "flavor": "h200",
+   "image": "public.ecr.aws/whitecircle/halo:vllm-0.32.0",
+   "created": "2026-12-04T21:44:59.628Z",
+   "running_secs": 222,
+   "total_secs": 229,
+   "stage": "COMPLETED"
+  }
+ ]
+}

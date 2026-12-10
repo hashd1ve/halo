@@ -1,0 +1,27 @@
+gpt-oss-120b, the teacher, on the test split (500 tasks): a reference sampled after every choice was made.
+Nebius Token Factory, openai/gpt-oss-120b, 2026-12-08, the endpoint's default sampling settings, 3 replies per task and
+effort, max_tokens 16384, graded with halo.data.generators.program_output.is_correct. 4,500 replies, 0 failed requests.
+Rows: results/teacher/test-120b.jsonl of the dataset repository.
+
+effort   accuracy %  completion tokens  cut at the cap %
+low            77.0              1,121               0.0
+medium         93.6              3,045               0.7
+high           87.7              6,987              11.4
+
+Accuracy difference to the teacher at the same effort, points, paired over the 500 tasks, 95% bootstrap interval
+(4,000 draws, seed 0):
+
+release              low     -20.5 [-23.5, -17.5]
+release              medium  -11.3 [-13.6, -8.9]
+release              high    -20.5 [-23.3, -17.7]
+plain LoRA, no loop  low     -14.7 [-17.5, -11.8]
+plain LoRA, no loop  medium  -9.5 [-11.8, -7.2]
+plain LoRA, no loop  high    -3.2 [-4.9, -1.5]
+looped, 2 passes     low     -11.8 [-14.4, -9.2]
+looped, 2 passes     medium  -9.3 [-11.3, -7.2]
+looped, 2 passes     high    -0.8 [-2.5, +0.9]
+looped, 3 passes     low     -12.2 [-15.0, -9.5]
+looped, 3 passes     medium  -7.9 [-9.9, -5.7]
+looped, 3 passes     high    -1.7 [-3.5, +0.1]
+
+teacher at medium minus looped, 3 passes, at high: +7.7 [+5.5, +9.9]
