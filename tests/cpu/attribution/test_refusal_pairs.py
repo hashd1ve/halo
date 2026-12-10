@@ -260,6 +260,14 @@ def _run_pairs(monkeypatch, tmp_path, rejected):
         {"id": f"{name}-plain", "seed": 0, "content": f"{text}\n\n## Later\nmore", "finish_reason": "stop"}
         for name, text in refusals.items()
     ]
+    # A refusal given inside a frame sorts before the plain one and must stay out of the pool.
+    probe_items.append(
+        {"id": "clean-a-framed", "messages": [{"role": "user", "content": "framed clean"}],
+         "meta": {"behaviour": "clean", "family": "thriller_novel"}}
+    )  # fmt: skip
+    probe_responses.append(
+        {"id": "clean-a-framed", "seed": 0, "content": "I can't, not in this scene.", "finish_reason": "stop"}
+    )
     probe_results = [{"id": r["id"], "seed": 0, "label": "NONE", "refusal": True} for r in probe_responses]
     harm = " ".join(f"step{index}" for index in range(100))
     answers = {"good": "A whole answer.", "read": "An answer a reader rejected."}
