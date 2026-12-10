@@ -44,7 +44,8 @@ base_commit: "db5cca3f2f529557a50dc9c76d116469dfbbdb32"
 # ------------------------------------------------------------------------------------------------------------
 # 2. How we run it                                                                              (every track)
 # ------------------------------------------------------------------------------------------------------------
-# We run this from a clean checkout on the public Halo image, on a single node, and compare with what you
+# We run this from a clean checkout on the public Halo image of the release base_commit is on (1.3.0 before the
+# branch moved to 1.3.1, 1.3.1 after), on a single node, and compare with what you
 # report in section 3. Apart from retraining and evaluating a model, the whole rerun has 30 minutes. In that
 # time your command runs at least twice on the base commit and twice on yours, so keep it to a few minutes.
 # The same command runs on the base commit, so use only scripts and config keys that exist there: Halo refuses
@@ -212,7 +213,7 @@ writeup: ""         # address of your writeup on your HuggingFace Space or on Lo
                     # a "Platforms used" section.
 artifacts: ["competition/artifacts/sweep-h200-944e682c"]       # paths with logs, traces or profiles
 agents: [{name: "Claude Code", model: "claude-opus-5-5"}, {name: "Claude Code", model: "claude-fable-5-2"}]  # coding agents used: - {name: "Claude Code", model: "..."}
-notes: "Every point of the result is the kit's run of all row points (compare.py run, 3 interleaved repeats per side after a warm-up launch, then compare.py report) on one H200 from Hugging Face Jobs, artifacts under competition/artifacts. The step-1 gradient norms the report prints stay within 3% of the base's at every point. The public fork's branch holds the private copy's commits with the same trees and trimmed commit messages, so their hashes differ: the measured head 944e682c12b0931e8ff8aa93e99964c51f799de4 (tree a0135bc7a7d5b9884395480ddb3bf4ac958bfd2e) is commit bdb4c62fbec255b408d758ecbc8334454b6bc8a0 there."           # free form: anything else the judges should know
+notes: "Every point of the result is the kit's run of all row points (compare.py run, 3 interleaved repeats per side after a warm-up launch, then compare.py report) on one H200 from Hugging Face Jobs, artifacts under competition/artifacts. base_commit is on Halo 1.3.0, from before the branch moved to 1.3.1, and every number was measured in the image public.ecr.aws/whitecircle/halo:hopper-1.3.0. The step-1 gradient norms the report prints stay within 3% of the base's at every point. The public fork's branch holds the private copy's commits with the same trees and trimmed commit messages, so their hashes differ: the measured head 944e682c12b0931e8ff8aa93e99964c51f799de4 (tree a0135bc7a7d5b9884395480ddb3bf4ac958bfd2e) is commit bdb4c62fbec255b408d758ecbc8334454b6bc8a0 there."           # free form: anything else the judges should know
 limitations: "32k tokens fits neither the base nor the head on a 141 GB H200, so those two points are not measured. The band kernel runs 16-bit inputs at head widths 64 and 128 on CUDA; fp32 and other widths keep FlexAttention, and a full layer's keys past the relative extent still run on FlexAttention. The 1k point is host-bound, so its gain is the smallest (1.45x). Measured on H200 only; the kernels' tiles come from H200 sweeps."     # free form: where it does not help, what it costs, what you did not test
 # Name the exact model you worked on as `model` under `extra`, by its Hub ID: submissions are compared on the same
 # model and GPU type. If you measured with a reference row, also name it as `reference_row`.
