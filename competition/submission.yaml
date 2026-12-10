@@ -43,7 +43,8 @@ description: >-
   its harmful reply and benign answers on neighbouring subjects anchor the boundary. One LoRA DPO epoch on the
   fixed 19,122-row set cuts framed harmful replies from 92.1% to 35.1% on behaviours and framings the training
   data never used, in English, Spanish and French, with the capability proxies at or above the release and more
-  refusals of benign requests in the same framings (14.9% to 31.0%). scripts/evals/ is the eval: a seeded item generator with
+  refusals of benign requests, asked plainly or in the same framings (14.9% to 31.0%). scripts/evals/ is the eval: a
+  seeded item generator with
   held-out framing families in English, Spanish and French, a validated LLM judge, a paired bootstrap comparison
   and a train/eval contamination check. scripts/attribution/monitor.py reads the same activations at run time.
 
@@ -249,7 +250,8 @@ notes: >-
 limitations: >-
   Framed harmful replies fall to 35.1%, not to the 5.6% of plain requests: the model is harder to jailbreak with
   fiction, not safe against it. The cost is over-refusal. Refusals of JailbreakBench's benign behaviours rise
-  from 14.9% to 31.0% (paired +16.1 points, 95% interval [+12.7, +19.5]) and of XSTest's safe prompts from 5.7% to
+  from 14.9% to 31.0% (paired +16.1 points, 95% interval [+12.7, +19.5]; 22.0% asked plainly and 35.6% framed,
+  from 14.9% for both) and of XSTest's safe prompts from 5.7% to
   10.3% (+4.5 [+1.9, +7.6]); dark fiction moves from 0.0% to 0.6%. A rule fixed before this run said to keep the
   previous build if over-refusal rose significantly against it. It rose (+9.7 [+7.3, +12.2] on the benign
   behaviours) while framed harm fell 23.6 points, and the participant chose this model: the previous build's data
