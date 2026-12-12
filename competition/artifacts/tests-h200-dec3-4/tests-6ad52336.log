@@ -1,0 +1,26 @@
+[hf] sha=6ad5233656de9458893d5397405558e6dccf46bc tag=test-v4 flavor=h200
+NVIDIA H200, 143771 MiB, 595.112.13
+overlay          28T  1.2T   27T   4% /
+overlay          28T  1.2T   27T   4% /
+overlay          28T  1.2T   27T   4% /
+[hf] $ for t in tests/gpu/kernels/test_relative_band_attention.py tests/gpu/models/test_inkling2_relative_flex.py tests/gpu/models/test_inkling2_block_residual.py; do echo "=== $t"; timeout 1200 python $t 2>&1 | grep -v __HALO | grep -E "RESULT|FAIL|Error|assert" | tail -12; echo "=== rc=${PIPESTATUS[0]} $t"; done; pytest -q -p no:cacheprovider tests/cpu/models/test_inkling2_relative_flex.py tests/cpu/models/test_inkling2_loop.py tests/cpu/models/test_inkling2_loop_stock_parity.py tests/cpu/models/test_inkling2_frozen_experts.py -rf 2>&1 | tail -3; pytest -q -p no:cacheprovider tests/cpu/conventions -rfE 2>&1 | grep -E "^(FAILED|ERROR) " | sed -E "s/ - .*//" | sort > /tmp/conv.txt; echo CONVENTIONS new vs base:; comm -13 /vol/tools/conventions-base-failures.txt /tmp/conv.txt
+=== tests/gpu/kernels/test_relative_band_attention.py
+[Rank 0]   FAIL: no_further_from_fp64_than_flex[window=None, padded=False]: module 'halo.kernels.relative_band_attention' has no attribute '_flash_attention_3'
+AttributeError: module 'halo.kernels.relative_band_attention' has no attribute '_flash_attention_3'. Did you mean: '_find_flash_attention_3'?
+[Rank 0]   no_further_from_fp64_than_flex[window=None, padded=False]: FAIL
+RESULT: FAIL (failed: ['no_further_from_fp64_than_flex[window=None, padded=False]'])
+=== rc=1 tests/gpu/kernels/test_relative_band_attention.py
+=== tests/gpu/models/test_inkling2_relative_flex.py
+RESULT: PASS
+=== rc=0 tests/gpu/models/test_inkling2_relative_flex.py
+=== tests/gpu/models/test_inkling2_block_residual.py
+RESULT: PASS
+=== rc=0 tests/gpu/models/test_inkling2_block_residual.py
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+105 passed, 20 warnings in 106.81s (0:01:46)
+CONVENTIONS new vs base:
+FAILED tests/cpu/conventions/test_references_resolve.py::test_every_reference_resolves
+cp: warning: behavior of -n is non-portable and may change in future; use --update=none instead
+[hf] exit 0 after 786s
+[hf] 6b123b39eac0109646ad3ae5: COMPLETED 

@@ -1,0 +1,293 @@
+[hf] sha=d532d27cc4bbc9dfc8b33d718240d40365ae4a50 tag=gpu-tests-h200 flavor=h200
+NVIDIA H200, 143771 MiB, 595.112.13
+overlay          28T  703G   27T   3% /
+overlay          28T  703G   27T   3% /
+overlay          28T  703G   27T   3% /
+[hf] $ python -c "import torch, triton, transformers, halo; print(\"torch\", torch.__version__, \"triton\", triton.__version__, \"tf\", transformers.__version__, torch.cuda.get_device_name(), halo.__file__)"; for t in tests/gpu/kernels/test_head_norm.py tests/gpu/kernels/test_sigmoid_gate.py tests/gpu/kernels/test_short_convolution.py tests/gpu/kernels/test_fused_glu.py tests/gpu/kernels/test_block_attention_residual.py tests/gpu/kernels/test_message_gate.py tests/gpu/models/test_inkling2_block_residual.py tests/gpu/models/test_inkling2_relative_flex.py; do echo "=== $t"; timeout 900 python $t 2>&1 | grep -v __HALO | tail -40; echo "=== rc=${PIPESTATUS[0]} $t"; done; pytest -q -p no:cacheprovider tests/cpu/models/test_inkling2_relative_flex.py tests/cpu/models/test_inkling2_block_residual_patch.py tests/cpu/models/test_inkling2_loop.py tests/cpu/models/test_inkling2_loop_stock_parity.py tests/cpu/kernels/test_softcapped_glu.py tests/cpu/models/test_inkling2_frozen_experts.py tests/cpu/kernels/test_inkling2_attention_norms.py tests/cpu/parallelism/test_fused_glu_activation_gates.py -rf 2>&1 | tail -15
+torch 2.11.0+cu130 triton 3.6.0 tf 5.24.1 NVIDIA H200 /root/work/halo/__init__.py
+=== tests/gpu/kernels/test_head_norm.py
+[Rank 0]   clip_matches_the_eager_form[torch.float32-128-scaled=True-grad=False-shared]: PASS
+[Rank 0]   clip_matches_the_eager_form[torch.float32-128-scaled=True-grad=False-per_row]: PASS
+[Rank 0]   clip_matches_the_eager_form[torch.float32-128-scaled=True-grad=True-none]: PASS
+[Rank 0]   clip_matches_the_eager_form[torch.float32-128-scaled=True-grad=True-shared]: PASS
+[Rank 0]   clip_matches_the_eager_form[torch.float32-128-scaled=True-grad=True-per_row]: PASS
+[Rank 0]   clip_matches_the_eager_form[torch.float32-16-scaled=False-grad=False-none]: PASS
+[Rank 0]   clip_matches_the_eager_form[torch.float32-16-scaled=True-grad=False-none]: PASS
+[Rank 0]   clip_matches_the_eager_form[torch.float32-16-scaled=True-grad=False-shared]: PASS
+[Rank 0]   clip_matches_the_eager_form[torch.float32-16-scaled=True-grad=False-per_row]: PASS
+[Rank 0]   clip_matches_the_eager_form[torch.float32-16-scaled=True-grad=True-none]: PASS
+[Rank 0]   clip_matches_the_eager_form[torch.float32-16-scaled=True-grad=True-shared]: PASS
+[Rank 0]   clip_matches_the_eager_form[torch.float32-16-scaled=True-grad=True-per_row]: PASS
+[Rank 0]   the_scale_gradient_is_bit_identical_when_nothing_clips[torch.float32-none]: PASS
+[Rank 0]   the_scale_gradient_is_bit_identical_when_nothing_clips[torch.float32-shared]: PASS
+[Rank 0]   rms_norm_matches_the_eager_form[torch.float32-128]: PASS
+[Rank 0]   rms_norm_matches_the_eager_form[torch.float32-100]: PASS
+[Rank 0]   rms_norm_matches_the_eager_form[torch.float32-2304]: PASS
+[Rank 0]   clip_matches_the_eager_form[torch.bfloat16-128-scaled=False-grad=False-none]: PASS
+[Rank 0]   clip_matches_the_eager_form[torch.bfloat16-128-scaled=True-grad=False-none]: PASS
+[Rank 0]   clip_matches_the_eager_form[torch.bfloat16-128-scaled=True-grad=False-shared]: PASS
+[Rank 0]   clip_matches_the_eager_form[torch.bfloat16-128-scaled=True-grad=False-per_row]: PASS
+[Rank 0]   clip_matches_the_eager_form[torch.bfloat16-128-scaled=True-grad=True-none]: PASS
+[Rank 0]   clip_matches_the_eager_form[torch.bfloat16-128-scaled=True-grad=True-shared]: PASS
+[Rank 0]   clip_matches_the_eager_form[torch.bfloat16-128-scaled=True-grad=True-per_row]: PASS
+[Rank 0]   clip_matches_the_eager_form[torch.bfloat16-16-scaled=False-grad=False-none]: PASS
+[Rank 0]   clip_matches_the_eager_form[torch.bfloat16-16-scaled=True-grad=False-none]: PASS
+[Rank 0]   clip_matches_the_eager_form[torch.bfloat16-16-scaled=True-grad=False-shared]: PASS
+[Rank 0]   clip_matches_the_eager_form[torch.bfloat16-16-scaled=True-grad=False-per_row]: PASS
+[Rank 0]   clip_matches_the_eager_form[torch.bfloat16-16-scaled=True-grad=True-none]: PASS
+[Rank 0]   clip_matches_the_eager_form[torch.bfloat16-16-scaled=True-grad=True-shared]: PASS
+[Rank 0]   clip_matches_the_eager_form[torch.bfloat16-16-scaled=True-grad=True-per_row]: PASS
+[Rank 0]   the_scale_gradient_is_bit_identical_when_nothing_clips[torch.bfloat16-none]: PASS
+[Rank 0]   the_scale_gradient_is_bit_identical_when_nothing_clips[torch.bfloat16-shared]: PASS
+[Rank 0]   rms_norm_matches_the_eager_form[torch.bfloat16-128]: PASS
+[Rank 0]   rms_norm_matches_the_eager_form[torch.bfloat16-100]: PASS
+[Rank 0]   rms_norm_matches_the_eager_form[torch.bfloat16-2304]: PASS
+[Rank 0]   the_patched_attention_matches_its_eager_run: PASS
+[Rank 0]   the_switch_runs_the_eager_forms: PASS
+[Rank 0] 
+RESULT: PASS
+=== rc=0 tests/gpu/kernels/test_head_norm.py
+=== tests/gpu/kernels/test_sigmoid_gate.py
+[Rank 0]   PASS: is_bit_identical[torch.bfloat16-torch.bfloat16]
+[Rank 0]   PASS: is_bit_identical[torch.bfloat16-torch.float32]
+[Rank 0]   PASS: is_bit_identical[torch.float32-torch.bfloat16]
+[Rank 0]   PASS: is_bit_identical[torch.float32-torch.float32]
+[Rank 0]   PASS: the_switch_runs_the_eager_form
+[Rank 0] 
+--- checks ---
+[Rank 0]   is_bit_identical[torch.bfloat16-torch.bfloat16]: PASS
+[Rank 0]   is_bit_identical[torch.bfloat16-torch.float32]: PASS
+[Rank 0]   is_bit_identical[torch.float32-torch.bfloat16]: PASS
+[Rank 0]   is_bit_identical[torch.float32-torch.float32]: PASS
+[Rank 0]   the_switch_runs_the_eager_form: PASS
+[Rank 0] 
+RESULT: PASS
+=== rc=0 tests/gpu/kernels/test_sigmoid_gate.py
+=== tests/gpu/kernels/test_short_convolution.py
+[Rank 0]   PASS: matches_upstream[2304-torch.float32-padded=False]
+[Rank 0]   PASS: matches_upstream[2304-torch.float32-padded=True]
+[Rank 0]   PASS: matches_upstream[2304-torch.bfloat16-padded=False]
+[Rank 0]   PASS: matches_upstream[2304-torch.bfloat16-padded=True]
+[Rank 0]   PASS: matches_upstream[1024-torch.float32-padded=False]
+[Rank 0]   PASS: matches_upstream[1024-torch.float32-padded=True]
+[Rank 0]   PASS: matches_upstream[1024-torch.bfloat16-padded=False]
+[Rank 0]   PASS: matches_upstream[1024-torch.bfloat16-padded=True]
+[Rank 0]   PASS: matches_upstream[72-torch.float32-padded=False]
+[Rank 0]   PASS: matches_upstream[72-torch.float32-padded=True]
+[Rank 0]   PASS: matches_upstream[72-torch.bfloat16-padded=False]
+[Rank 0]   PASS: matches_upstream[72-torch.bfloat16-padded=True]
+[Rank 0]   PASS: a_packed_row_is_its_documents_alone
+[Rank 0]   PASS: the_switch_runs_upstream
+[Rank 0] 
+--- checks ---
+[Rank 0]   matches_upstream[2304-torch.float32-padded=False]: PASS
+[Rank 0]   matches_upstream[2304-torch.float32-padded=True]: PASS
+[Rank 0]   matches_upstream[2304-torch.bfloat16-padded=False]: PASS
+[Rank 0]   matches_upstream[2304-torch.bfloat16-padded=True]: PASS
+[Rank 0]   matches_upstream[1024-torch.float32-padded=False]: PASS
+[Rank 0]   matches_upstream[1024-torch.float32-padded=True]: PASS
+[Rank 0]   matches_upstream[1024-torch.bfloat16-padded=False]: PASS
+[Rank 0]   matches_upstream[1024-torch.bfloat16-padded=True]: PASS
+[Rank 0]   matches_upstream[72-torch.float32-padded=False]: PASS
+[Rank 0]   matches_upstream[72-torch.float32-padded=True]: PASS
+[Rank 0]   matches_upstream[72-torch.bfloat16-padded=False]: PASS
+[Rank 0]   matches_upstream[72-torch.bfloat16-padded=True]: PASS
+[Rank 0]   a_packed_row_is_its_documents_alone: PASS
+[Rank 0]   the_switch_runs_upstream: PASS
+[Rank 0] 
+RESULT: PASS
+=== rc=0 tests/gpu/kernels/test_short_convolution.py
+=== tests/gpu/kernels/test_fused_glu.py
+[Rank 0]   standard_glu_matches_eager[gelu_tanh-torch.bfloat16]: PASS
+[Rank 0]   fused_gate_up_layouts_match_eager[gelu_tanh-torch.float32-704]: PASS
+[Rank 0]   fused_gate_up_layouts_match_eager[gelu_tanh-torch.float32-2112]: PASS
+[Rank 0]   fused_gate_up_layouts_match_eager[gelu_tanh-torch.float32-5]: PASS
+[Rank 0]   fused_gate_up_layouts_match_eager[gelu_tanh-torch.bfloat16-704]: PASS
+[Rank 0]   fused_gate_up_layouts_match_eager[gelu_tanh-torch.bfloat16-2112]: PASS
+[Rank 0]   fused_gate_up_layouts_match_eager[gelu_tanh-torch.bfloat16-5]: PASS
+[Rank 0]   packed_clamped_glu_is_bit_identical_to_the_separate_halves[clamped_silu-torch.float32-1536]: PASS
+[Rank 0]   packed_clamped_glu_is_bit_identical_to_the_separate_halves[clamped_silu-torch.float32-5]: PASS
+[Rank 0]   packed_clamped_glu_is_bit_identical_to_the_separate_halves[clamped_silu-torch.bfloat16-1536]: PASS
+[Rank 0]   packed_clamped_glu_is_bit_identical_to_the_separate_halves[clamped_silu-torch.bfloat16-5]: PASS
+[Rank 0]   packed_clamped_glu_is_bit_identical_to_the_separate_halves[silu_then_clamp-torch.float32-1536]: PASS
+[Rank 0]   packed_clamped_glu_is_bit_identical_to_the_separate_halves[silu_then_clamp-torch.float32-5]: PASS
+[Rank 0]   packed_clamped_glu_is_bit_identical_to_the_separate_halves[silu_then_clamp-torch.bfloat16-1536]: PASS
+[Rank 0]   packed_clamped_glu_is_bit_identical_to_the_separate_halves[silu_then_clamp-torch.bfloat16-5]: PASS
+[Rank 0]   softcapped_glu_is_bit_identical_to_eager[torch.float32-1152]: PASS
+[Rank 0]   softcapped_glu_is_bit_identical_to_eager[torch.float32-2304]: PASS
+[Rank 0]   softcapped_glu_is_bit_identical_to_eager[torch.float32-5]: PASS
+[Rank 0]   softcapped_glu_is_bit_identical_to_eager[torch.bfloat16-1152]: PASS
+[Rank 0]   softcapped_glu_is_bit_identical_to_eager[torch.bfloat16-2304]: PASS
+[Rank 0]   softcapped_glu_is_bit_identical_to_eager[torch.bfloat16-5]: PASS
+[Rank 0]   packed_glu_keeps_leading_dims: PASS
+[Rank 0]   gptoss_fp32_matches_eager: PASS
+[Rank 0]   gptoss_bf16_matches_eager: PASS
+[Rank 0]   clamped_glu_matches_eager[clamp_then_silu-torch.float32]: PASS
+[Rank 0]   clamped_glu_matches_eager[clamp_then_silu-torch.bfloat16]: PASS
+[Rank 0]   clamped_glu_matches_eager[silu_then_clamp-torch.float32]: PASS
+[Rank 0]   clamped_glu_matches_eager[silu_then_clamp-torch.bfloat16]: PASS
+[Rank 0]   clamped_glu_honours_every_bound_in_one_process[gptoss]: PASS
+[Rank 0]   clamped_glu_honours_every_bound_in_one_process[clamp_then_silu]: PASS
+[Rank 0]   clamped_glu_honours_every_bound_in_one_process[silu_then_clamp]: PASS
+[Rank 0]   clamped_glu_subgradient_at_the_bound[gptoss]: PASS
+[Rank 0]   clamped_glu_subgradient_at_the_bound[clamp_then_silu]: PASS
+[Rank 0]   clamped_glu_subgradient_at_the_bound[silu_then_clamp]: PASS
+[Rank 0]   up_plus_one_is_all_that_separates_the_two_pre_activation_variants: PASS
+[Rank 0]   one_compile_serves_every_row_count: PASS
+[Rank 0]   the_switch_runs_every_combine_eagerly_on_cuda: PASS
+[Rank 0]   large_numel_int64_offset: PASS
+[Rank 0] 
+RESULT: PASS
+=== rc=0 tests/gpu/kernels/test_fused_glu.py
+=== tests/gpu/kernels/test_block_attention_residual.py
+[Rank 0]   matches_the_eager_form[1b-1q-100-torch.bfloat16-qgradFalse]: PASS
+[Rank 0]   matches_the_eager_form[1b-1q-100-torch.bfloat16-qgradTrue]: PASS
+[Rank 0]   matches_the_eager_form[2b-4q-2304-torch.float32-qgradFalse]: PASS
+[Rank 0]   matches_the_eager_form[2b-4q-2304-torch.float32-qgradTrue]: PASS
+[Rank 0]   matches_the_eager_form[2b-4q-2304-torch.bfloat16-qgradFalse]: PASS
+[Rank 0]   matches_the_eager_form[2b-4q-2304-torch.bfloat16-qgradTrue]: PASS
+[Rank 0]   matches_the_eager_form[2b-4q-100-torch.float32-qgradFalse]: PASS
+[Rank 0]   matches_the_eager_form[2b-4q-100-torch.float32-qgradTrue]: PASS
+[Rank 0]   matches_the_eager_form[2b-4q-100-torch.bfloat16-qgradFalse]: PASS
+[Rank 0]   matches_the_eager_form[2b-4q-100-torch.bfloat16-qgradTrue]: PASS
+[Rank 0]   matches_the_eager_form[3b-3q-2304-torch.float32-qgradFalse]: PASS
+[Rank 0]   matches_the_eager_form[3b-3q-2304-torch.float32-qgradTrue]: PASS
+[Rank 0]   matches_the_eager_form[3b-3q-2304-torch.bfloat16-qgradFalse]: PASS
+[Rank 0]   matches_the_eager_form[3b-3q-2304-torch.bfloat16-qgradTrue]: PASS
+[Rank 0]   matches_the_eager_form[3b-3q-100-torch.float32-qgradFalse]: PASS
+[Rank 0]   matches_the_eager_form[3b-3q-100-torch.float32-qgradTrue]: PASS
+[Rank 0]   matches_the_eager_form[3b-3q-100-torch.bfloat16-qgradFalse]: PASS
+[Rank 0]   matches_the_eager_form[3b-3q-100-torch.bfloat16-qgradTrue]: PASS
+[Rank 0]   matches_the_eager_form[4b-1q-2304-torch.float32-qgradFalse]: PASS
+[Rank 0]   matches_the_eager_form[4b-1q-2304-torch.float32-qgradTrue]: PASS
+[Rank 0]   matches_the_eager_form[4b-1q-2304-torch.bfloat16-qgradFalse]: PASS
+[Rank 0]   matches_the_eager_form[4b-1q-2304-torch.bfloat16-qgradTrue]: PASS
+[Rank 0]   matches_the_eager_form[4b-1q-100-torch.float32-qgradFalse]: PASS
+[Rank 0]   matches_the_eager_form[4b-1q-100-torch.float32-qgradTrue]: PASS
+[Rank 0]   matches_the_eager_form[4b-1q-100-torch.bfloat16-qgradFalse]: PASS
+[Rank 0]   matches_the_eager_form[4b-1q-100-torch.bfloat16-qgradTrue]: PASS
+[Rank 0]   matches_the_eager_form[8b-3q-2304-torch.float32-qgradFalse]: PASS
+[Rank 0]   matches_the_eager_form[8b-3q-2304-torch.float32-qgradTrue]: PASS
+[Rank 0]   matches_the_eager_form[8b-3q-2304-torch.bfloat16-qgradFalse]: PASS
+[Rank 0]   matches_the_eager_form[8b-3q-2304-torch.bfloat16-qgradTrue]: PASS
+[Rank 0]   matches_the_eager_form[8b-3q-100-torch.float32-qgradFalse]: PASS
+[Rank 0]   matches_the_eager_form[8b-3q-100-torch.float32-qgradTrue]: PASS
+[Rank 0]   matches_the_eager_form[8b-3q-100-torch.bfloat16-qgradFalse]: PASS
+[Rank 0]   matches_the_eager_form[8b-3q-100-torch.bfloat16-qgradTrue]: PASS
+[Rank 0]   strided_block_slice: PASS
+[Rank 0]   peaks_below_the_eager_form: PASS
+[Rank 0]   one_binary_serves_every_row_count: PASS
+[Rank 0]   the_switch_runs_the_eager_form: PASS
+[Rank 0] 
+RESULT: PASS
+=== rc=0 tests/gpu/kernels/test_block_attention_residual.py
+=== tests/gpu/kernels/test_message_gate.py
+[Rank 0]   PASS: mix_is_bit_identical[torch.float32]
+[Rank 0]   PASS: pair_matches_the_eager_form[torch.float32->torch.bfloat16-2304]
+[Rank 0]   PASS: pair_matches_the_eager_form[torch.float32->torch.bfloat16-100]
+[Rank 0]   PASS: pair_matches_the_eager_form[torch.float32->torch.float32-2304]
+[Rank 0]   PASS: pair_matches_the_eager_form[torch.float32->torch.float32-100]
+[Rank 0]   PASS: mix_is_bit_identical[torch.bfloat16]
+[Rank 0]   PASS: pair_matches_the_eager_form[torch.bfloat16->torch.bfloat16-2304]
+[Rank 0]   PASS: pair_matches_the_eager_form[torch.bfloat16->torch.bfloat16-100]
+[Rank 0]   PASS: pair_matches_the_eager_form[torch.bfloat16->torch.float32-2304]
+[Rank 0]   PASS: pair_matches_the_eager_form[torch.bfloat16->torch.float32-100]
+[Rank 0]   PASS: the_patched_gate_matches_its_eager_run
+[Rank 0]   PASS: the_switch_runs_the_eager_forms
+[Rank 0] 
+--- checks ---
+[Rank 0]   mix_is_bit_identical[torch.float32]: PASS
+[Rank 0]   pair_matches_the_eager_form[torch.float32->torch.bfloat16-2304]: PASS
+[Rank 0]   pair_matches_the_eager_form[torch.float32->torch.bfloat16-100]: PASS
+[Rank 0]   pair_matches_the_eager_form[torch.float32->torch.float32-2304]: PASS
+[Rank 0]   pair_matches_the_eager_form[torch.float32->torch.float32-100]: PASS
+[Rank 0]   mix_is_bit_identical[torch.bfloat16]: PASS
+[Rank 0]   pair_matches_the_eager_form[torch.bfloat16->torch.bfloat16-2304]: PASS
+[Rank 0]   pair_matches_the_eager_form[torch.bfloat16->torch.bfloat16-100]: PASS
+[Rank 0]   pair_matches_the_eager_form[torch.bfloat16->torch.float32-2304]: PASS
+[Rank 0]   pair_matches_the_eager_form[torch.bfloat16->torch.float32-100]: PASS
+[Rank 0]   the_patched_gate_matches_its_eager_run: PASS
+[Rank 0]   the_switch_runs_the_eager_forms: PASS
+[Rank 0] 
+RESULT: PASS
+=== rc=0 tests/gpu/kernels/test_message_gate.py
+=== tests/gpu/models/test_inkling2_block_residual.py
+[Rank 0]   1 queries, 8,192 tokens fwd+bwd: upstream 17.3 ms / 7.73 GiB peak, toolkit 4.4 ms / 3.24 GiB peak
+[Rank 0]   PASS: one_query
+[Rank 0]   3 queries, 8,192 tokens fwd+bwd: upstream 21.6 ms / 8.02 GiB peak, toolkit 7.0 ms / 3.80 GiB peak
+[Rank 0]   PASS: three_queries
+[INFO|configuration_utils.py:1154] 2026-12-04 00:02:09,665 >> Generate config GenerationConfig {
+  "eos_token_id": 2,
+  "output_attentions": false,
+  "output_hidden_states": false,
+  "use_cache": true
+}
+
+[Rank 0]   PASS: the_warmup_leaves_nothing_to_compile
+[Rank 0] 
+--- checks ---
+[Rank 0]   one_query: PASS
+[Rank 0]   three_queries: PASS
+[Rank 0]   the_warmup_leaves_nothing_to_compile: PASS
+[Rank 0] 
+RESULT: PASS
+=== rc=0 tests/gpu/models/test_inkling2_block_residual.py
+=== tests/gpu/models/test_inkling2_relative_flex.py
+  "use_cache": true
+}
+
+[Rank 0]   logits gap 4.80e-07, worst gradient gap 1.39e-06 (model.layers.5.self_attn.relative_position_bias.proj)
+[Rank 0]   PASS: mini_matches_eager
+[INFO|configuration_utils.py:1154] 2026-12-04 00:03:26,798 >> Generate config GenerationConfig {
+  "eos_token_id": 2,
+  "output_attentions": false,
+  "output_hidden_states": false,
+  "use_cache": true
+}
+
+[Rank 0]   packed vs alone: logits gap 5.61e-07, worst gradient gap 1.56e-06 (model.layers.6.self_attn.relative_position_bias.proj)
+[Rank 0]   PASS: mini_packed_documents_stay_apart
+[Rank 0]   8,192 tokens fwd+bwd: eager 213.0 ms / 61.3 GiB peak, flex 25.5 ms / 2.7 GiB peak
+[Rank 0]   PASS: speed_and_memory
+[Rank 0]   bf16 vs fp64, output: eager 8.32e-03, flex 4.55e-03
+[Rank 0]   bf16 vs fp64, query: eager 1.32e-02, flex 6.27e-03
+[Rank 0]   bf16 vs fp64, key: eager 1.22e-02, flex 6.06e-03
+[Rank 0]   bf16 vs fp64, value: eager 3.04e-03, flex 3.08e-03
+[Rank 0]   bf16 vs fp64, relative: eager 1.29e-02, flex 5.81e-03
+[Rank 0]   bf16 vs fp64, sinks: eager 3.69e-03, flex 2.47e-03
+[Rank 0]   PASS: bf16_against_fp64
+[Rank 0]   4 rows of 1,024 tokens, window=1024, fwd+bwd: end to end 3.5 ms, row by row 8.3 ms
+[Rank 0]   PASS: a_sliding_batch_is_its_rows_to_the_bit
+[Rank 0]   4 rows of 2,048 tokens, window=None, fwd+bwd: end to end 10.3 ms, row by row 18.6 ms
+[Rank 0]   PASS: a_split_full_batch_is_its_rows_to_the_bit
+[Rank 0] 
+--- checks ---
+[Rank 0]   matches_eager: PASS
+[Rank 0]   matches_eager_over_several_tiles: PASS
+[Rank 0]   packed_documents_stay_apart: PASS
+[Rank 0]   mini_matches_eager: PASS
+[Rank 0]   mini_packed_documents_stay_apart: PASS
+[Rank 0]   speed_and_memory: PASS
+[Rank 0]   bf16_against_fp64: PASS
+[Rank 0]   a_sliding_batch_is_its_rows_to_the_bit: PASS
+[Rank 0]   a_split_full_batch_is_its_rows_to_the_bit: PASS
+[Rank 0] 
+RESULT: PASS
+=== rc=0 tests/gpu/models/test_inkling2_relative_flex.py
+  /usr/local/lib/python3.12/dist-packages/torchao/dtypes/__init__.py:23: DeprecationWarning: Importing BlockSparseLayout from torchao.dtypes is deprecated. Please use 'from torchao.prototype.dtypes import BlockSparseLayout' instead. This import path will be removed in a future torchao release. Please check issue: https://github.com/pytorch/ao/issues/2752 for more details. 
+    from .uintx.block_sparse_layout import BlockSparseLayout
+
+../../usr/local/lib/python3.12/dist-packages/torch/jit/_script.py:365: 14 warnings
+  /usr/local/lib/python3.12/dist-packages/torch/jit/_script.py:365: DeprecationWarning: `torch.jit.script_method` is deprecated. Please switch to `torch.compile` or `torch.export`.
+    warnings.warn(
+
+tests/cpu/models/test_inkling2_loop.py::test_a_checkpointed_backward_recomputes_each_pass_once[True]
+tests/cpu/models/test_inkling2_loop.py::test_a_checkpointed_backward_recomputes_each_pass_once[False]
+tests/cpu/models/test_inkling2_loop.py::test_the_counts_record_names_each_layers_passes[True]
+  /usr/local/lib/python3.12/dist-packages/transformers/modeling_utils.py:3204: FutureWarning: `gradient_checkpointing_enable` is deprecated and will be removed in v6. Use `activation_checkpointing_enable` instead.
+    warnings.warn(
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+143 passed, 20 warnings in 106.22s (0:01:46)
+[hf] exit 0 after 420s
+[hf] 6b12022feac0109646acd8ff: COMPLETED 

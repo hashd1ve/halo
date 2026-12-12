@@ -1,0 +1,18 @@
+[hf] sha=944e682c12b0931e8ff8aa93e99964c51f799de4 tag=check-v5 flavor=h200
+NVIDIA H200, 143771 MiB, 595.112.13
+overlay          28T  871G   27T   4% /
+overlay          28T  871G   27T   4% /
+overlay          28T  871G   27T   4% /
+[hf] $ show() { python3 -c "import json,sys; r=json.load(open(sys.argv[1])); print(\"  grad\", [round(x,3) for x in r[\"grad_norms\"][:6]], \"loss\", [round(x,4) for x in r[\"losses\"][:3]])" $1; }; for t in tests/gpu/kernels/test_relative_band_attention.py tests/gpu/models/test_inkling2_relative_flex.py; do echo "=== $t"; timeout 1200 python $t 2>&1 | grep -v __HALO | grep -E "RESULT|FAIL|Error|assert" | tail -8; done; for p in 4096x1 8192x1; do echo "=== measure $p"; python scripts/benchmarks/reference/compare.py measure inkling2-mini-sft-lora-1gpu --point $p --out /root/m$p > /root/m$p.log 2>&1; show /root/m$p/recording.json; done; pytest -q -p no:cacheprovider tests/cpu/conventions -rfE 2>&1 | grep -E "^(FAILED|ERROR) " | sed -E "s/ - .*//" | sort > /tmp/conv.txt; echo CONVENTIONS new vs base:; comm -13 /vol/tools/conventions-base-failures.txt /tmp/conv.txt
+=== tests/gpu/kernels/test_relative_band_attention.py
+RESULT: PASS
+=== tests/gpu/models/test_inkling2_relative_flex.py
+RESULT: PASS
+=== measure 4096x1
+  grad [0.26, 0.214, 0.259, 0.511, 0.249, 0.308] loss [1.2131, 0.9535, 0.6722]
+=== measure 8192x1
+  grad [0.199, 0.24, 0.299, 0.256, 0.169, 0.148] loss [1.0785, 0.6491, 0.9686]
+CONVENTIONS new vs base:
+cp: warning: behavior of -n is non-portable and may change in future; use --update=none instead
+[hf] exit 0 after 866s
+[hf] 6b124b2eeac0109646ad4bb4: COMPLETED 

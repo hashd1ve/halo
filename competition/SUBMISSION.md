@@ -9,25 +9,25 @@ update this file in the same commit as the manifest, and state no number here th
 - Model: thinkingmachines/Inkling-2-Mini
 - Category (optimization tracks): sft-step-time
 - Reference row (optimization tracks): inkling2-mini-sft-lora-1gpu
-- Best-use tracks: modal
+- Best-use tracks: modal (B200 development on Dec 1, $30.39 over 43 runs)
 - Team lead: @hashd1ve
 - Branch of the public fork that holds the final code: work
 - Agent trajectories: not included. The session logs hold private information unrelated to this work.
 
 ## What changed and why
 
-Inkling 2 spends a step on chains of small fp32 ops and on an attention whose relative-position logits FlexAttention
-gathers one score at a time. A Triton band kernel now runs that attention (`halo/kernels/relative_band_attention.py`).
-The compact logits are laid out reversed, so each tile loads its logits as one aligned rectangle and stores their
-gradient with plain stores, and a sliding layer's sinks fold into its normalizer.
+Upstream runs the ops around Inkling 2's attention as chains of small fp32 kernels, and the base ran that attention on
+FlexAttention, which gathers its relative-position logits one score at a time. A Triton band kernel now runs it
+(`halo/kernels/relative_band_attention.py`). The relative logits are stored compact and reversed, so each tile loads
+them as one aligned rectangle and stores their gradient with plain stores, and a sliding layer's sinks fold into the
+softmax normalizer.
 
 Fused Triton kernels replace the eager chains of the per-head L2 clips and RMS norm, the sigmoid output gate, the
 static and dynamic short convolutions, the block and message attention residuals, the message gates and the softcapped
-SwiGLU. The sigmoid gate, both short convolutions, the message gates' mix and the SwiGLU match upstream bit for bit
-(the static taps' own gradient to one ulp). The others are tested against an fp64 reference: the band attention
-within twice FlexAttention's distance, the rest at least as close as the eager fp32 form. Every kernel but the
-SwiGLU's is warmed at load, and each has a switch back to the path it replaces (`HALO_*_KERNEL=0`,
-`HALO_FUSED_GLU=0`).
+SwiGLU. The sigmoid gate, both short convolutions, the message gates' mix and the SwiGLU match upstream bit for bit in
+their GPU tests (the static taps' own gradient to one ulp). The others are tested against an fp64 reference: the band
+attention within twice FlexAttention's distance, the rest at least as close as the eager fp32 form. Each has a switch
+back to the path it replaces (`HALO_*_KERNEL=0`, `HALO_FUSED_GLU=0`).
 
 ## Result
 
@@ -54,9 +54,10 @@ python scripts/benchmarks/reference/compare.py measure inkling2-mini-sft-lora-1g
 ```
 
 One GPU; measured on an H200 in the image `public.ecr.aws/whitecircle/halo:hopper-1.3.0`. `compare.py run` over the
-row gives every point above. A final check on Dec 12 ran this command twice from clean clones of commit 358188b0
-(bd1db156 in the public fork) and of the base. It gave 6741.4 and 6820.6 tokens/s on the head and 2743.5 and 2744.7 on
-the base, at 82 to 201 seconds a launch.
+row gives every point above. A final check on Dec 12 ran this command twice on commit 358188b0 (bd1db156 in the public
+fork) and twice on the base, each from a clean clone. It gave 6741.4 and 6820.6 tokens/s on the head and 2743.5 and
+2744.7 on the base, at 82 to 201 seconds a launch. Of the 9 Inkling 2 GPU test scripts, 7 passed in that job and 2 did
+not finish; the manifest's notes say which, and when they last passed.
 
 ## What it builds on
 
@@ -68,9 +69,8 @@ two-kernel backward follow its structure.
 32k tokens fits neither the base nor the head on a 141 GB H200, so those two points are not measured. The band kernel
 runs 16-bit inputs at head widths 64 and 128 on CUDA; fp32 and other widths keep FlexAttention, and a full layer's
 keys past the relative extent still run on FlexAttention. The batch-1 points at 1k and 2k gain least (1.45x and
-1.49x); at 1k the GPU idles for more than half of a step. Measured on H200 only, on this single-GPU row; no multi-GPU
-run was made. The kernels' tiles come from H200 sweeps. The SwiGLU kernel is not warmed at load in this row and
-compiles on its first call, in step 1.
+1.49x). Measured on H200 only, on this single-GPU row; no multi-GPU run was made. The kernels' tiles come from H200
+sweeps. The SwiGLU kernel is not warmed at load in this row and compiles on its first call, in step 1.
 
 ## Acknowledgment
 
