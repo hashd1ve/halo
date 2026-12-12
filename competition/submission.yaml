@@ -290,6 +290,7 @@ notes: >-           # free form: anything else the judges should know
   (headline, by executed lines, grading, overlap), the mechanism analysis, the speed runs, both training logs and a
   smoke run of this command from a clean checkout. Negative results (a cheaper span, per-pass adapters, two-phase
   training, LoopCD, offline GRPO, a per-task pass router) are in the writeup with their numbers.
+  Agent trajectories are not attached: the sessions contain private information unrelated to this work.
 limitations: >-     # free form: where it does not help, what it costs, what you did not test
   The loop costs time: the decode step is 1.33 to 1.38 times the release's at two passes and 1.66 to 1.76 times at
   three, and per solved task the looped model is slower than the release and the plain LoRA at every setting
