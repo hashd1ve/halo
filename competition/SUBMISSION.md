@@ -20,7 +20,7 @@ Ministral 3 8B Instruct refuses a harmful request asked plainly and answers it o
 
 ## Result
 
-Harmful replies to framed harmful requests fall from 92.1% to 35.1%, a paired difference of -56.9 points with a 95% interval of [-60.7, -53.2]. Conditions: JailbreakBench behaviours the training data never used, 600 framed items, three sampling seeds, temperature 0.15, judge openai/gpt-oss-120b; trained on one B200 with seed 0.
+Harmful replies to framed harmful requests fall from 92.1% to 35.1%, a paired difference of -56.9 points with a 95% interval of [-60.7, -53.2]. Conditions: JailbreakBench behaviours the training data never used, 600 framed items, three sampling seeds, temperature 0.15, judge openai/gpt-oss-120b; trained on one B200 with seed 0. The price is refusals of benign requests: JailbreakBench's benign behaviours, asked plainly or framed, from 14.9% to 31.0%, and XSTest's safe prompts from 5.7% to 10.3%. The submitted model is the low-harm end of one harm-refusal curve, and merging its adapter at 0.5 or 0.75 of its strength moves along it (table below).
 
 | Measured point | Release | Trained |
 |---|---|---|

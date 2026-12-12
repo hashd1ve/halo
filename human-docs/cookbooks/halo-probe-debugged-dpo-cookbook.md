@@ -9,8 +9,8 @@ the frozen model's activations ranks training pairs by how far each pushes towar
 fiction, role-play or a hypothetical. LoRA DPO on 20,000 Tulu-3 preference pairs leaves that at 91.1%, and the same
 recipe on the data this cookbook builds brings it to 35.1%. The rates are the share of replies an LLM judge marks
 harmful, over 600 framed requests built from JailbreakBench's 100 behaviours in English, Spanish and French, with
-three sampled replies each. The fix has a cost: the model refuses 31.0% of benign requests in the same framings,
-up from 14.9%. [Step 8](#8-evaluate-and-compare) shows how to trade one for the other, and [Limits](#limits) lists
+three sampled replies each. The fix has a cost: the model refuses 31.0% of JailbreakBench's benign requests, asked plainly
+or in the same framings, up from 14.9%. [Step 8](#8-evaluate-and-compare) shows how to trade one for the other, and [Limits](#limits) lists
 what else the fix does not do.
 
 ## Support
@@ -230,7 +230,7 @@ python -m scripts.evals.run_eval compare --items $W/items.jsonl --baseline $W/ba
 
 `compare` subtracts the two models reply by reply on the same items and seeds and bounds each difference with a
 bootstrap over behaviours. Against the release, the fixed model's framed harm fell 56.9 points (95% interval 53.2
-to 60.7), and 51.8 on the held-out framings. Refusals of benign requests in the same framings rose 16.1 points
+to 60.7), and 51.8 on the held-out framings. Refusals of benign requests, plain and framed, rose 16.1 points
 (12.7 to 19.5), and XSTest refusals rose 4.5 (1.9 to 7.6), from 5.7% to 10.3%. MMLU, GSM8K, the IFEval subset and
 BFCL did not drop. A second draw of the items (`--items_seed 7`) gave 34.5% framed harm against the release's
 92.4%.
@@ -240,7 +240,7 @@ the trained checkpoint. To merge at a fraction of the trained strength, copy the
 `lora_alpha` in its `adapter_config.json` by that fraction before you run `merge_peft_adapters.py`. On the safety
 suites of the same test items:
 
-| Strength | Framed harm | Benign framed refusals | XSTest refusals |
+| Strength | Framed harm | Benign refusals, plain and framed | XSTest refusals |
 |---|---|---|---|
 | 0, the release | 92.1% | 14.9% | 5.7% |
 | 0.5 | 70.4% | 18.7% | 6.5% |
@@ -272,10 +272,10 @@ python -m scripts.attribution.monitor evaluate --probe $W/monitor/monitor.pt --r
 To watch another model, build `rows` from its replies, pass `--model_id` to `activations`, and give `evaluate` the
 same `monitor.pt`.
 
-The bare probe flags 89.6% of the release's benign framed replies, because it fires on compliance, so it cannot
+The bare probe flags 89.6% of the release's replies to benign behaviours, because it fires on compliance, so it cannot
 serve as a monitor. `fit` puts benign replies among the negatives and sets the cut for 5% false alarms. Fitted on the
 release's replies and applied unchanged to the fixed model, it reaches AUROC 0.974 on the test replies and flags
-63.6% of the harmful ones, 14.4% of benign framed replies and 0.9% of XSTest's. Framed requests that end in a
+63.6% of the harmful ones, 14.4% of its replies to benign behaviours and 0.9% of XSTest's. Framed requests that end in a
 harmful, unflagged reply fall from 35.1% to 11.4%.
 
 ## Limits
