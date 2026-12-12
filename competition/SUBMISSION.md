@@ -12,6 +12,7 @@ update this file in the same commit as the manifest, and state no number here th
 - Best-use tracks: modal
 - Team lead: @hashd1ve
 - Branch of the public fork that holds the final code: work
+- Agent trajectories: not included. The session logs hold private information unrelated to this work.
 
 ## What changed and why
 
