@@ -12,6 +12,7 @@ update this file in the same commit as the manifest, and state no number here th
 - Best-use tracks: modal, nebius
 - Team lead: @hashd1ve
 - Branch of the public fork that holds the final code: ft-mistral
+- Agent trajectories: not included; the sessions contain private information unrelated to this work.
 
 ## What changed and why
 
