@@ -219,7 +219,7 @@ finetune:
   generated_with: ["nebius: openai/gpt-oss-120b"]    # models that generated the data, each as "<service>: <model>"
   eval_command: "python3 -m scripts.inference.eval_program_output_vllm --model unsloth/gpt-oss-20b-BF16 --adapter mrwhoisthis/gpt-oss-20b-loop-program-output --problems hf://datasets/mrwhoisthis/program-output/test.jsonl --out /tmp/program-output/loop.jsonl"      # ONE command that scores a model. We run it on the base model and on yours, 3 seeds.
   eval_data: "https://huggingface.co/datasets/mrwhoisthis/program-output"         # where your eval data is. Scores for the base model and yours go in result.baseline/.value
-  post: ""              # FOR YOUR FINAL SUBMISSION: address of your post on X (https://x.com/<you>/status/<number>)
+  post: "https://x.com/hashd1ve/status/2131868967698608312"              # FOR YOUR FINAL SUBMISSION: address of your post on X (https://x.com/<you>/status/<number>)
                         # about what you fine-tuned with Halo, with a link to your writeup
 
 # ------------------------------------------------------------------------------------------------------------
