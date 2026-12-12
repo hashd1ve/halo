@@ -16,7 +16,7 @@
 forward. Each later pass restarts from the hidden state before the span and reads the previous pass's output through
 Inkling-2-Mini's message gates. The gates start at zero, so the looped model starts as the release, bit for bit. One
 SFT run in Halo (LoRA on attention, the gates trained whole) draws 1, 2 or 3 passes per forward, so one adapter
-serves any pass count and at one pass is its own control. The task is program-output prediction:
+serves one to three passes. The task is program-output prediction:
 `halo/data/generators/program_output.py` writes random Python functions, and gpt-oss-120b's shortest correct traces
 teach the 20b, each rendered under the reasoning effort it was sampled at. `scripts/inference/gpt_oss_loop_vllm.py`
 serves the loop on vLLM with one KV cache per pass, and `scripts/inference/eval_program_output_vllm.py` scores it.
@@ -25,8 +25,9 @@ serves the loop on vLLM with one KV cache per pass, and `scripts/inference/eval_
 
 Accuracy on 500 held-out tasks at medium reasoning effort: 82.33% for the release, 85.73% for the looped adapter at
 three passes, with 14% fewer generated tokens. The plain LoRA trained on the same data scores 84.13%, and the
-looped adapter's margin over it includes zero (+1.6 [-0.4, +3.6]): the fine-tune's gain holds, the loop's share of
-it is not shown at this effort. One H200, vLLM 0.32.0, 3 sampling seeds per model, temperature 1.0, at most 16,384 generated tokens,
+plain LoRA is +1.8 [-0.3, +3.9] over the release and the loop +1.6 [-0.4, +3.6] over the plain LoRA, so neither part
+separates by itself at this effort. The loop separates from the plain LoRA in 8 of 18 split-and-effort cells, all in
+its favour and none at medium effort. One H200, vLLM 0.32.0, 3 sampling seeds per model, temperature 1.0, at most 16,384 generated tokens,
 training seed 42. The pass count was chosen on dev.
 
 Accuracy in %, release then ours, from `result.points`:
@@ -40,9 +41,9 @@ Accuracy in %, release then ours, from `result.points`:
 | hard, medium | 43.74 → 48.23 | 43.74 → 51.77 | 43.74 → 49.41 |
 | hard, high | 10.64 → 37.59 | 10.64 → 43.97 | 10.64 → 45.86 |
 
-Slowdown: per solved test task at medium effort the eval takes 0.66 s for the release, 0.76 s at two passes and
-0.95 s at three. On LiveCodeBench execution-v2 at high effort the release scores 99.51% and the looped adapter
-99.10% at three passes. The other points (dev, one pass, tokens per reply, CRUXEval-O, MMLU-Pro, GPQA-Diamond and
+Slowdown: per solved test task at medium effort the eval takes 0.66 s for the release, 0.59 s for the plain LoRA,
+0.76 s at two passes and 0.95 s at three. On LiveCodeBench execution-v2 at high effort the release scores 99.51% and the looped adapter
+99.10% at three passes, an interval that includes zero. The other points (dev, one pass, tokens per reply, CRUXEval-O, MMLU-Pro, GPQA-Diamond and
 AIME 2025) are in the manifest.
 
 ## How to reproduce
@@ -65,10 +66,11 @@ vLLM 0.32.0's gpt-oss layers.
 
 ## Limits
 
-The loop costs time at every setting measured. Over a plain LoRA trained on the same data its margin includes zero at
-medium effort on test and is significant only on longer programs and at low and high effort. The high-effort gains
-over the release are mostly a 16k-token budget effect. One task family; no significant gain out of domain. Untested
-under CP, TP and EP, refused under pipeline parallelism, not served for online RL.
+Per solved task the loop is slower than the plain LoRA at every setting measured. Its margin over the plain LoRA
+includes zero at medium effort on every split. The high-effort gaps to the release mix accuracy with fitting a
+16k-token budget. One training run per arm, so the intervals do not cover training seeds. Training and eval render
+the system message differently by one line. One task family; no significant gain out of domain. Untested under CP,
+TP and EP, refused under pipeline parallelism, not served for online RL.
 
 Agent trajectories are not included: the sessions contain private information unrelated to this work.
 

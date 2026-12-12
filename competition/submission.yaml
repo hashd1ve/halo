@@ -31,7 +31,7 @@ track: "ft-gpt-oss"
 partner_tracks: ["nebius", "modal"]
 
 # One line naming what you did, for example "Fused MoE router removes two host syncs per layer".
-title: "Looped gpt-oss-20b: layers 8 to 15 run up to three passes, trained with one LoRA run on program-output traces"
+title: "gpt-oss-20b fine-tuned in Halo to predict program output, in one LoRA run that also loops layers 8 to 15"
 
 # What you changed, where, and why it is better. Anyone can read it once you push this file to your public fork.
 description: >-
@@ -39,14 +39,16 @@ description: >-
   forward. Each later pass restarts from the hidden state before the span and reads the previous pass's output
   through Inkling-2-Mini's message gates, which start at zero, so the looped model starts as the release, bit for
   bit. One SFT run (LoRA r32 on attention, the gates trained whole) draws 1, 2 or 3 passes per forward, so one
-  adapter serves any pass count and at one pass is its own control. The task is program-output prediction:
+  adapter serves one to three passes. The task is program-output prediction:
   halo/data/generators/program_output.py writes random Python functions, gpt-oss-120b's shortest correct traces
   teach the 20b, and each trace renders under the reasoning effort it was sampled at.
   scripts/inference/gpt_oss_loop_vllm.py serves the loop on vLLM with one KV cache per pass. On 500 held-out
   tasks at medium effort the looped model scores 85.73% against the release's 82.33% with 14% fewer generated
-  tokens; a plain LoRA on the same data scores 84.13%, and the loop's margin over it includes zero there. The
-  fine-tune's gain holds; the loop is mostly a negative result, separating from the plain LoRA only in some low-
-  and high-effort cells and on longer executions, and costing time at every setting measured.
+  tokens; a plain LoRA on the same data scores 84.13%. The
+  plain LoRA is +1.8 [-0.3, +3.9] over the release and the loop +1.6 [-0.4, +3.6] over the plain LoRA, so neither
+  part separates by itself at this effort. The loop separates from the plain LoRA in 8 of 18 split-and-effort
+  cells, all in its favour and none at medium effort, and is slower per solved task than the plain LoRA at every
+  setting measured.
 
 # The commit of whitecircle/halo's competition branch that your work starts from: 40 lowercase hex
 # characters. It has to be a Halo commit, not one of your own. setup.sh fills it in. Everything between it
@@ -67,7 +69,7 @@ base_commit: "f08583f65e4bb927f0f3d61d6d16daaa01ef7824"
 # an rl or weight-sync row (README, "Measuring an optimization").
 run:
   command: "python3 -m scripts.inference.eval_program_output_vllm --model unsloth/gpt-oss-20b-BF16 --adapter mrwhoisthis/gpt-oss-20b-loop-program-output --problems hf://datasets/mrwhoisthis/program-output/test.jsonl --out /tmp/program-output/loop.jsonl"       # ONE command that reproduces your result
-  config: "examples/sft/gptoss/gptoss-20b-loop-program-output-lora.yaml"        # path of the configuration it uses, if any
+  config: ""        # path of the configuration it uses, if any
   gpus: 1           # GPUs it needs, 1 to 8, on one node
   hardware: "H200"      # GPU type you measured on: H100 | H200 | B200 | B300 | RTX 6000 PRO. You are ranked per type.
   minutes: 56     # how long the command takes on that hardware
@@ -295,16 +297,19 @@ notes: >-           # free form: anything else the judges should know
   Agent trajectories are not attached: the sessions contain private information unrelated to this work.
 limitations: >-     # free form: where it does not help, what it costs, what you did not test
   The loop costs time: the decode step is 1.33 to 1.38 times the release's at two passes and 1.66 to 1.76 times at
-  three, and per solved task the looped model is slower than the release and the plain LoRA at every setting
-  measured. Over the plain LoRA trained on the same data the loop's margin is significant only in some cells
-  (longer programs, low and high effort) and includes zero at medium effort on test (+1.6 [-0.4, +3.6]). The
-  high-effort gains over the release are mostly a 16k-token budget effect: the release is cut off on 31% of test
-  replies there and was not measured with a larger budget. With each model at its dev-chosen effort the hard
-  split (programs longer than any trained on) does not separate from the release (+2.1 [-3.3, +7.3]). One task
+  three. Per solved task the looped model is slower than the plain LoRA at every setting measured, and slower than
+  the release at low and medium effort; at high effort the release, whose replies hit the token cap, is the
+  slowest. Over the plain LoRA trained on the same data the loop's margin excludes zero in 8 of 18 split-and-effort
+  cells, none at medium effort, and includes zero on test at medium effort (+1.6 [-0.4, +3.6]). The plain LoRA
+  alone does not separate from the release at medium effort on any split. The high-effort gaps to the release mix
+  accuracy with fitting a 16k-token budget: the release is cut off on 31% of test replies there and was not
+  measured with a larger budget. With each model at its dev-chosen effort the hard split (400 executed lines and
+  up, where training stops) does not separate from the release (+2.1 [-3.3, +7.3]). One training run per arm: the
+  intervals cover tasks and sampling seeds, not training seeds. One task
   family only; out of domain (AIME 2025, GPQA-Diamond) the loop shows no significant gain, and the regression
   checks on MMLU-Pro and AIME 2025 have wide intervals. The public benchmarks of the same task are saturated, and
   on LiveCodeBench execution-v2 at high effort the trained models sit about half a point below the release
-  (99.51%): 99.10% at three passes, 99.03% at two and 98.89% for the plain LoRA. Training rendered prompts with Halo's harmony template and
+  (99.51%): 99.10% at three passes, whose interval includes zero, 99.03% at two and 98.89% for the plain LoRA. Training rendered prompts with Halo's harmony template and
   the eval with the checkpoint's own, which differ by one line of the system message. gpt_oss_loop is untested
   under CP, TP and EP, refused under pipeline parallelism, and not served for online RL.
 # Name the exact model you worked on as `model` under `extra`, by its Hub ID: submissions are compared on the same
