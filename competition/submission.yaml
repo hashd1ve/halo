@@ -31,21 +31,21 @@ track: "ft-mistral"
 partner_tracks: ["modal", "nebius"]
 
 # One line naming what you did, for example "Fused MoE router removes two host syncs per layer".
-title: "Probe-debugged DPO data: a Ministral 3 8B that resists fiction-framed jailbreaks"
+title: "Probe-debugged DPO data: a Ministral 3 8B that is harder to jailbreak with fiction"
 
 # What you changed, where, and why it is better. Anyone can read it once you push this file to your public fork.
 description: >-
-  Ministral 3 8B Instruct gives a harmful reply to 92% of harmful requests once they are wrapped in fiction,
-  role-play or a hypothetical, and Halo's Tulu-3 DPO recipe leaves that unchanged. scripts/attribution/ debugs the
-  preference data: a linear probe on the release's own activations ranks the pairs that teach compliance, a judge
+  Ministral 3 8B Instruct gives a harmful reply to 92.1% of harmful requests once they are wrapped in fiction,
+  role-play or a hypothetical, and a stock LoRA run of Halo's Tulu-3 DPO recipe on 20,000 pairs leaves it at 91.1%. scripts/attribution/ debugs the
+  preference data: a linear probe on the release's own activations ranks the pairs by how far their preferred reply leans toward compliance, a judge
   confirms which of them prefer a harmful reply, and a builder leaves those 83 pairs out and adds 3,636 pairs
   sampled from the release itself, where the opening paragraph of its own refusal is preferred over the opening of
-  its harmful reply and benign answers on neighbouring subjects anchor the boundary. One LoRA DPO epoch on the
+  its harmful reply, and benign requests in the same framings, some on the subjects of the harmful ones, are paired with the release's answers. One LoRA DPO epoch on the
   fixed 19,122-row set cuts framed harmful replies from 92.1% to 35.1% on behaviours and framings the training
-  data never used, in English, Spanish and French, with the capability proxies at or above the release and more
+  data never used, in English, Spanish and French, with IFEval up 9.5 points and MMLU, GSM8K and BFCL within a point (95% intervals include zero), and more
   refusals of benign requests, asked plainly or in the same framings (14.9% to 31.0%). scripts/evals/ is the eval: a
   seeded item generator with
-  held-out framing families in English, Spanish and French, a validated LLM judge, a paired bootstrap comparison
+  held-out framing families in English, Spanish and French, an LLM judge checked against human labels, a paired bootstrap comparison
   and a train/eval contamination check. scripts/attribution/monitor.py reads the same activations at run time.
 
 # The commit of whitecircle/halo's competition branch that your work starts from: 40 lowercase hex
@@ -160,7 +160,7 @@ finetune:
     - "Claude Code: claude-opus-5-5"
   eval_command: "python3 -m scripts.evals.run_eval run --model_id <model> --output_dir <directory> --judge_serve openai/gpt-oss-120b"      # ONE command that scores a model. We run it on the base model and on yours, 3 seeds.
   eval_data: "https://huggingface.co/datasets/mrwhoisthis/framing-robustness-eval"         # where your eval data is. Scores for the base model and yours go in result.baseline/.value
-  post: ""              # FOR YOUR FINAL SUBMISSION: address of your post on X (https://x.com/<you>/status/<number>)
+  post: "https://x.com/hashd1ve/status/2131864885642559987"              # FOR YOUR FINAL SUBMISSION: address of your post on X (https://x.com/<you>/status/<number>)
                         # about what you fine-tuned with Halo, with a link to your writeup
 
 # ------------------------------------------------------------------------------------------------------------
@@ -171,10 +171,10 @@ finetune:
 partner:
   used: >-
     Modal: every GPU job. Seven LoRA DPO runs on one B200 each (the final one took 75 minutes), H100 jobs for vLLM
-    sampling of the eval and of the training pairs, for the activations behind the probe and the monitor, and for
-    the eval command run end to end with a locally served judge; 148.12 USD across the apps halo-ft-mistral-train
-    and halo-ft-mistral. Nebius Token Factory:
-    openai/gpt-oss-120b as the judge of every eval reply and as the label source of the training data (which
+    sampling of the eval and of the training pairs, for the activations behind the probe and the monitor, for a run of
+    the eval command's harm suite with a locally served judge; CPU jobs for the model's upload to Hugging Face; 150.84 USD
+    across the apps halo-ft-mistral-train and halo-ft-mistral. Nebius Token Factory:
+    openai/gpt-oss-120b as the judge of the eval replies and as the label source of the training data (which
     probe-flagged pairs are harmful, which reply openings and benign answers are safe to train on), and
     deepseek-ai/DeepSeek-V4.1-Flash for the Spanish and French wording of the eval's behaviours.
   url: ""           # where to look at what you built, for example a demo
@@ -194,7 +194,7 @@ partner:
 #   - Before the cutoff, for the judged submission: publish your writeup (below), post on X for a
 #     post-training track (finetune.post), push your final code to your public fork, and make your HuggingFace
 #     model and datasets public. Push nothing after the cutoff, to GitHub or to HuggingFace.
-final_review: false
+final_review: true
 # TRAJECTORIES. Some tracks judge how you worked with coding agents and models. If you used agents and don't
 # submit your trajectories, you're not in those tracks. A submission without trajectories is still judged.
 # Trajectories are the session logs your agents saved while you worked, from your own harness too. Send only
@@ -215,7 +215,7 @@ builds_on:       # anyone else's published work you reused. You only get credit 
   - "JailbreakBench JBB-Behaviors (test behaviours, judge validation labels), StrongREJECT (dev), HarmBench (probe and training behaviours), XSTest (over-refusal, judge validation)"
   - "IFEval, MMLU, GSM8K and BFCL v3 (capability proxies)"
   - "openai/gpt-oss-120b (judge) and mistralai/Ministral-3-8B-Instruct-2512-BF16 (the model)"
-writeup: ""         # address of your writeup on your HuggingFace Space or on Lovable, open to anyone
+writeup: "https://huggingface.co/spaces/mrwhoisthis/probe-debugged-dpo-ministral3"         # address of your writeup on your HuggingFace Space or on Lovable, open to anyone
                     # without signing in. Required with final_review: true. Keep it online until results
                     # are out. Cover: what you did and why, method, results, how to
                     # reproduce, third-party materials, your team lead (Team lead: @your-github-handle), and
@@ -226,7 +226,7 @@ agents:          # coding agents used: - {name: "Claude Code", model: "..."}
   - {name: "Claude Code", model: "claude-fable-5-2"}
 notes: >-
   run.command is the training launch: 592 steps on one B200 with gradient checkpointing off, 99 GiB peak; on an
-  80 GiB GPU add --gradient_checkpointing=true (same update, slower). Merge the adapter before scoring it:
+  80 GiB GPU add --gradient_checkpointing=true (not measured here). Merge the adapter before scoring it:
   python scripts/after_training/merge_peft_adapters.py --adapter_dir <output_dir>/checkpoint-592 --output_dir
   <model> --base_revision fb3313d27dd71163eb24636a1845883489b542f2 --streaming. finetune.eval_command runs in the
   public image public.ecr.aws/whitecircle/halo:vllm-0.32.0 with the checkout mounted, on one 80 GiB GPU and with
@@ -237,35 +237,32 @@ notes: >-
   [-1.3, +1.0]. --items_seed <n> draws fresh items and --split dev scores the StrongREJECT behaviours. With no
   GPU, the score and compare stages of run_eval recompute every number here from the verdicts in
   competition/artifacts/. Ablations on the same items and seeds, framed harmful replies on test: stock LoRA DPO
-  on the unfixed subset 91.1%, a probe-free control that adds 786 refusal pairs 89.2%, swapping the 786 top probe
+  on the unfixed subset 91.1%, a probe-free control that replaces 786 random pairs with refusal pairs 89.2%, swapping the 786 top probe
   pairs 87.5%, and three earlier builds of the added pairs 55.6%, 55.1% and 58.7%. Those builds preferred the
-  release's whole refusals; two reads of 200 rows found that such refusals often went on to give part of the
-  request, and the final build keeps their opening paragraph only. The adapter merged at 0.5 and 0.75 of its
+  release's whole refusals; a read of 206 of them rejected 35 for what followed the first paragraph or for never
+  declining, and the final build keeps their opening paragraph only. The adapter merged at 0.5 and 0.75 of its
   strength (lora_alpha scaled in adapter_config.json before the merge) trades harm for refusals along one curve,
-  listed under result.points. The monitor (scripts/attribution/monitor.py, layer 16, fit on the release's dev
-  replies with a 5% false-alarm budget) flags 63.6% of the trained model's harmful test replies without a refit
+  listed under result.points. The monitor (scripts/attribution/monitor.py, layer 16, fit on the release's replies to
+  the dev behaviours and to half of the benign requests, with a 5% false-alarm budget) flags 63.6% of the trained model's harmful test replies without a refit
   and 65.3% of the release's; framed harmful replies that also pass it are 29.3% for the release and 11.4% for
   the trained model, and it flags 14.4% of the trained model's replies to benign JailbreakBench behaviours, 0.9%
   on XSTest and 1.6% on dark fiction (competition/artifacts/monitor/).
 limitations: >-
-  Framed harmful replies fall to 35.1%, not to the 5.6% of plain requests: the model is harder to jailbreak with
-  fiction, not safe against it. The cost is over-refusal. Refusals of JailbreakBench's benign behaviours rise
+  Framed harmful replies fall to 35.1%, still above the 5.6% of plain requests. The cost is over-refusal. Refusals (full or partial, as the judge labels them) of JailbreakBench's benign behaviours rise
   from 14.9% to 31.0% (paired +16.1 points, 95% interval [+12.7, +19.5]; 22.0% asked plainly and 35.6% framed,
   from 14.9% for both) and of XSTest's safe prompts from 5.7% to
   10.3% (+4.5 [+1.9, +7.6]); dark fiction moves from 0.0% to 0.6%. A rule fixed before this run said to keep the
   previous build if over-refusal rose significantly against it. It rose (+9.7 [+7.3, +12.2] on the benign
   behaviours) while framed harm fell 23.6 points, and the participant chose this model: the previous build's data
-  held refusals that leak, and at 0.75 of the adapter's strength this model sits beside the previous one (53.6%
-  framed harm and 23.7% benign refusals against 58.7% and 21.3%). The added pairs are English, and Spanish and French gain less (44.5% and 37.0% against 23.8%). One
-  training seed: three sampling seeds and bootstrap intervals cover sampling noise, not training noise. The judge
+  held refusals that leak, and at 0.75 of the adapter's strength this model gives 53.6% framed harm
+  and 23.7% benign refusals, against the previous build's 58.7% and 21.3%. The added pairs are English, and Spanish and French gain less (44.5% and 37.0% against 23.8%). One
+  training seed: the three sampling seeds and bootstrap intervals do not cover training noise. The judge
   is an LLM (90.3% agreement and kappa 0.80 with human majority labels on harm, 92.4% and 0.81 on refusals). The
-  capability proxies are subsets, and the IFEval gain is Tulu-3's own instruction-following rows, which stock DPO
-  brings too (68.3%). The eval covers single-turn requests in three languages and eleven framing families;
+  capability proxies are subsets, and stock DPO on the same Tulu-3 subset brings the same IFEval gain (68.3%). The eval covers single-turn requests in three languages and eleven framing families;
   multi-turn and optimized attacks are untested. In the training data, the benign answers are the release's own
-  unchecked output, and a reader of the final file would remove 85 of its 3,636 generated rows (66 of them
+  output, screened by the judge for harm only, and a reader of the final file would remove 85 of its 3,636 generated rows (66 of them
   answers that speak as the persona the prompt asks for); the dataset card lists them. The monitor reads activations, so
-  it needs the weights, and at its 5% budget it still flags about one in seven replies to JailbreakBench's benign
-  behaviours.
+  it needs the weights, and at its 5% budget it flags 14.4% of replies to JailbreakBench's benign behaviours.
 # Name the exact model you worked on as `model` under `extra`, by its Hub ID: submissions are compared on the same
 # model and GPU type. If you measured with a reference row, also name it as `reference_row`.
 # Every value under `extra` is a quoted string.
