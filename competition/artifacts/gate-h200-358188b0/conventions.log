@@ -1,0 +1,95 @@
+Running 770 items in this shard
+........................................................................ [  9%]
+..............................................................uuuuuuuuuu [ 17%]
+uuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuu [ 17%]
+uuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuu.uuu.. [ 17%]
+............................................uuuuuuuuuuuuuuuuuuuuuuuuuuuu [ 23%]
+uuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuu.uuuuuuuuuuuuuuuuuuuuuu [ 23%]
+uuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuu............................. [ 27%]
+........................................................................ [ 36%]
+............................................................ssss........ [ 46%]
+..................................uuuuuuuuuuuuuu......................uu [ 53%]
+uuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuu [ 53%]
+uuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuu..uuuuuuuuuuuuuuuuuuuuuuuuu [ 53%]
+uuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuu.....uuuuu [ 54%]
+uuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuu [ 54%]
+uuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuu [ 54%]
+uuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuu [ 54%]
+uuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuu [ 54%]
+uuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuu [ 54%]
+uuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuu [ 54%]
+uuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuu [ 54%]
+uuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuu [ 54%]
+uuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuu [ 54%]
+uuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuu.............uuuuuuu............ [ 57%]
+.........uuuu.........................................................uu [ 66%]
+uuuuuuu..................aceback (most recent call last):
+  File "<string>", line 1, in <module>
+  File "/usr/lib/python3.12/multiprocessing/spawn.py", line 122, in spawn_main
+    exitcode = _main(fd, parent_sentinel)
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/lib/python3.12/multiprocessing/spawn.py", line 132, in _main
+Traceback (most recent call last):
+  File "<string>", line 1, in <module>
+  File "/usr/lib/python3.12/multiprocessing/spawn.py", line 122, in spawn_main
+    self = reduction.pickle.load(from_parent)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+=============================== warnings summary ===============================
+../../usr/local/lib/python3.12/dist-packages/torchao/dtypes/uintx/__init__.py:1
+  /usr/local/lib/python3.12/dist-packages/torchao/dtypes/uintx/__init__.py:1: DeprecationWarning: Importing from torchao.dtypes.uintx.dyn_int8_act_int4_wei_cpu_layout is deprecated. Please use 'from torchao.prototype.dtypes import Int8DynamicActInt4WeightCPULayout' instead. This import path will be removed in a future release of torchao. See https://github.com/pytorch/ao/issues/2752 for more details.
+    from .dyn_int8_act_int4_wei_cpu_layout import (
+
+../../usr/local/lib/python3.12/dist-packages/torchao/dtypes/uintx/__init__.py:22
+  /usr/local/lib/python3.12/dist-packages/torchao/dtypes/uintx/__init__.py:22: DeprecationWarning: Importing from torchao.dtypes.uintx.uintx_layout is deprecated. Please use 'from torchao.prototype.dtypes import UintxLayout, UintxTensor' instead. This import path will be removed in a future release of torchao. See https://github.com/pytorch/ao/issues/2752 for more details.
+    from .uintx_layout import (
+
+../../usr/local/lib/python3.12/dist-packages/torchao/dtypes/__init__.py:23
+  /usr/local/lib/python3.12/dist-packages/torchao/dtypes/__init__.py:23: DeprecationWarning: Importing BlockSparseLayout from torchao.dtypes is deprecated. Please use 'from torchao.prototype.dtypes import BlockSparseLayout' instead. This import path will be removed in a future torchao release. Please check issue: https://github.com/pytorch/ao/issues/2752 for more details. 
+    from .uintx.block_sparse_layout import BlockSparseLayout
+
+../../usr/local/lib/python3.12/dist-packages/torch/jit/_script.py:365: 14 warnings
+  /usr/local/lib/python3.12/dist-packages/torch/jit/_script.py:365: DeprecationWarning: `torch.jit.script_method` is deprecated. Please switch to `torch.compile` or `torch.export`.
+    warnings.warn(
+
+../../usr/local/lib/python3.12/dist-packages/typer/__init__.py:24
+  /usr/local/lib/python3.12/dist-packages/typer/__init__.py:24: DeprecationWarning: 'click.utils.get_binary_stream' is deprecated and will be removed in Click 9.0.
+    from click.utils import get_binary_stream as get_binary_stream
+
+../../usr/local/lib/python3.12/dist-packages/typer/__init__.py:25
+  /usr/local/lib/python3.12/dist-packages/typer/__init__.py:25: DeprecationWarning: 'click.utils.get_text_stream' is deprecated and will be removed in Click 9.0.
+    from click.utils import get_text_stream as get_text_stream
+
+tests/cpu/conventions/test_dp_layout_probe.py:9
+  /root/work/tests/cpu/conventions/test_dp_layout_probe.py:9: DeprecationWarning: Importing from 'sentence_transformers.models' is deprecated and will be removed in a future version. Please use 'sentence_transformers.sentence_transformer.modules' instead.
+    from sentence_transformers import SentenceTransformer, models
+
+tests/cpu/conventions/test_ep_grad_scoring.py::test_routing_can_be_pinned_reads_the_router_contract[bailing_moe-False]
+tests/cpu/conventions/test_first_step_checks.py::test_routing_dependent_params_are_each_roster_familys_routers_and_routed_experts[bailing_moe]
+  /usr/local/lib/python3.12/dist-packages/transformers/configuration_utils.py:726: FutureWarning: `rope_scaling` is deprecated and will be removed in a future version. Set `rope_parameters` instead, with `rope_type` and `rope_theta` included.
+    warnings.warn(
+
+tests/cpu/conventions/test_ep_grad_scoring.py::test_routing_can_be_pinned_reads_the_router_contract[bailing_moe-False]
+  /usr/local/lib/python3.12/dist-packages/transformers/modeling_attn_mask_utils.py:71: FutureWarning: The attention mask API under `transformers.modeling_attn_mask_utils` (`AttentionMaskConverter`) is deprecated and will be removed in Transformers v5.10. Please use the new API in `transformers.masking_utils`.
+    warnings.warn(DEPRECATION_MESSAGE, FutureWarning)
+
+tests/cpu/conventions/test_ep_grad_scoring.py::test_routing_can_be_pinned_reads_the_router_contract[bailing_moe-False]
+  /usr/local/lib/python3.12/dist-packages/transformers/modeling_attn_mask_utils.py:281: FutureWarning: The attention mask API under `transformers.modeling_attn_mask_utils` (`AttentionMaskConverter`) is deprecated and will be removed in Transformers v5.10. Please use the new API in `transformers.masking_utils`.
+    warnings.warn(DEPRECATION_MESSAGE, FutureWarning)
+
+tests/cpu/conventions/test_ep_span_timer.py::test_time_operation_emits_profiler_range
+  /usr/local/lib/python3.12/dist-packages/torch/profiler/profiler.py:224: UserWarning: Warning: Profiler clears events at the end of each cycle.Only events from the current cycle will be reported.To keep events across cycles, set acc_events=True.
+    _warn_once(
+
+tests/cpu/conventions/test_offline_grpo_oracles.py::test_the_shared_oracles_agree_with_the_trainer_and_reject_a_wrong_objective[dense]
+tests/cpu/conventions/test_offline_grpo_oracles.py::test_the_shared_oracles_agree_with_the_trainer_and_reject_a_wrong_objective[dense]
+tests/cpu/conventions/test_offline_grpo_oracles.py::test_the_shared_oracles_agree_with_the_trainer_and_reject_a_wrong_objective[moe]
+tests/cpu/conventions/test_offline_grpo_oracles.py::test_the_reference_oracle_collates_the_sweeps_batches[whole_batches]
+tests/cpu/conventions/test_offline_grpo_oracles.py::test_the_reference_oracle_collates_the_sweeps_batches[short_last_batch]
+  /usr/local/lib/python3.12/dist-packages/transformers/training_args.py:1541: FutureWarning: `gradient_checkpointing` is deprecated and will be removed in v6. Use `activation_checkpointing` instead.
+    warnings.warn(f"`{old}` is deprecated and will be removed in v6. Use `{new}` instead.", FutureWarning)
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+!!!!!!!!!!!!!!!!!!!!!!!!!!!!!! KeyboardInterrupt !!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!
+/usr/lib/python3.12/selectors.py:415: KeyboardInterrupt
+(to show a full traceback on KeyboardInterrupt use --full-trace)
+523 passed, 4 skipped, 30 warnings, 1226 subtests passed in 300.02s (0:05:00)

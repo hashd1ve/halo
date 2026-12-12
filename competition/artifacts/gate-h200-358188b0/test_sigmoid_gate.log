@@ -1,0 +1,15 @@
+[Rank 0]   PASS: is_bit_identical[torch.bfloat16-torch.bfloat16]
+[Rank 0]   PASS: is_bit_identical[torch.bfloat16-torch.float32]
+[Rank 0]   PASS: is_bit_identical[torch.float32-torch.bfloat16]
+[Rank 0]   PASS: is_bit_identical[torch.float32-torch.float32]
+[Rank 0]   PASS: the_switch_runs_the_eager_form
+[Rank 0] 
+--- checks ---
+[Rank 0]   is_bit_identical[torch.bfloat16-torch.bfloat16]: PASS
+[Rank 0]   is_bit_identical[torch.bfloat16-torch.float32]: PASS
+[Rank 0]   is_bit_identical[torch.float32-torch.bfloat16]: PASS
+[Rank 0]   is_bit_identical[torch.float32-torch.float32]: PASS
+[Rank 0]   the_switch_runs_the_eager_form: PASS
+[Rank 0] 
+RESULT: PASS
+__HALO_TEST_RESULT__ {"status": "pass", "checks": {"is_bit_identical[torch.bfloat16-torch.bfloat16]": true, "is_bit_identical[torch.bfloat16-torch.float32]": true, "is_bit_identical[torch.float32-torch.bfloat16]": true, "is_bit_identical[torch.float32-torch.float32]": true, "the_switch_runs_the_eager_form": true}, "metrics": {}}

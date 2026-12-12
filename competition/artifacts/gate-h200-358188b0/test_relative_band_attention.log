@@ -1,0 +1,19 @@
+[Rank 0]   PASS: within_twice_flex_distance_from_fp64[window=512, padded=True]
+[Rank 0]   PASS: within_twice_flex_distance_from_fp64[window=None, padded=True]
+[Rank 0]   PASS: within_twice_flex_distance_from_fp64[window=None, padded=False]
+[Rank 0]   PASS: a_token_count_off_the_tile_multiple_is_refused
+[Rank 0]   PASS: the_logits_match_the_matmul
+[Rank 0]   PASS: mini_takes_the_logits_kernel
+[Rank 0]   PASS: the_switch_runs_flex
+[Rank 0] 
+--- checks ---
+[Rank 0]   within_twice_flex_distance_from_fp64[window=512, padded=True]: PASS
+[Rank 0]   within_twice_flex_distance_from_fp64[window=None, padded=True]: PASS
+[Rank 0]   within_twice_flex_distance_from_fp64[window=None, padded=False]: PASS
+[Rank 0]   a_token_count_off_the_tile_multiple_is_refused: PASS
+[Rank 0]   the_logits_match_the_matmul: PASS
+[Rank 0]   mini_takes_the_logits_kernel: PASS
+[Rank 0]   the_switch_runs_flex: PASS
+[Rank 0] 
+RESULT: PASS
+__HALO_TEST_RESULT__ {"status": "pass", "checks": {"within_twice_flex_distance_from_fp64[window=512, padded=True]": true, "within_twice_flex_distance_from_fp64[window=None, padded=True]": true, "within_twice_flex_distance_from_fp64[window=None, padded=False]": true, "a_token_count_off_the_tile_multiple_is_refused": true, "the_logits_match_the_matmul": true, "mini_takes_the_logits_kernel": true, "the_switch_runs_flex": true}, "metrics": {}}

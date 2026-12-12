@@ -1,0 +1,73 @@
+12/12/2026 21:29:23 - INFO - halo.models.attention.inkling2_relative_flex - Registered attention 'inkling2_relative_flex': Inkling 2's relative logits and sinks on the band kernel and compiled FlexAttention.
+[INFO|configuration_utils.py:1154] 2026-12-12 21:29:23,759 >> Generate config GenerationConfig {
+  "eos_token_id": 2,
+  "output_attentions": false,
+  "output_hidden_states": false,
+  "use_cache": true
+}
+
+[Rank 0]   logits gap 3.71e-07, worst gradient gap 1.58e-06 (model.layers.4.self_attn.relative_position_bias.norm.scale)
+[Rank 0]   PASS: matches_eager
+[INFO|configuration_utils.py:1154] 2026-12-12 21:29:47,371 >> Generate config GenerationConfig {
+  "eos_token_id": 2,
+  "output_attentions": false,
+  "output_hidden_states": false,
+  "use_cache": true
+}
+
+[Rank 0]   logits gap 5.25e-07, worst gradient gap 1.31e-06 (model.layers.1.self_attn.relative_position_bias.norm.scale)
+[Rank 0]   PASS: matches_eager_over_several_tiles
+[INFO|configuration_utils.py:1154] 2026-12-12 21:29:47,534 >> Generate config GenerationConfig {
+  "eos_token_id": 2,
+  "output_attentions": false,
+  "output_hidden_states": false,
+  "use_cache": true
+}
+
+[Rank 0]   packed vs alone: logits gap 5.67e-07, worst gradient gap 1.04e-06 (model.layers.5.self_attn.relative_position_bias.norm.scale)
+[Rank 0]   PASS: packed_documents_stay_apart
+[INFO|configuration_utils.py:1154] 2026-12-12 21:29:50,320 >> Generate config GenerationConfig {
+  "eos_token_id": 2,
+  "output_attentions": false,
+  "output_hidden_states": false,
+  "use_cache": true
+}
+
+[Rank 0]   logits gap 4.80e-07, worst gradient gap 1.34e-06 (model.layers.5.self_attn.relative_position_bias.linear.weight)
+[Rank 0]   PASS: mini_matches_eager
+[INFO|configuration_utils.py:1154] 2026-12-12 21:29:53,356 >> Generate config GenerationConfig {
+  "eos_token_id": 2,
+  "output_attentions": false,
+  "output_hidden_states": false,
+  "use_cache": true
+}
+
+[Rank 0]   packed vs alone: logits gap 5.61e-07, worst gradient gap 1.80e-06 (model.layers.6.self_attn.relative_position_bias.proj)
+[Rank 0]   PASS: mini_packed_documents_stay_apart
+[Rank 0]   8,192 tokens fwd+bwd: eager 226.9 ms / 61.3 GiB peak, flex 19.3 ms / 2.2 GiB peak
+[Rank 0]   PASS: speed_and_memory
+[Rank 0]   bf16 vs fp64, output: eager 8.32e-03, flex 4.54e-03
+[Rank 0]   bf16 vs fp64, query: eager 1.30e-02, flex 6.23e-03
+[Rank 0]   bf16 vs fp64, key: eager 1.21e-02, flex 5.99e-03
+[Rank 0]   bf16 vs fp64, value: eager 3.14e-03, flex 3.10e-03
+[Rank 0]   bf16 vs fp64, relative: eager 1.28e-02, flex 5.76e-03
+[Rank 0]   bf16 vs fp64, sinks: eager 3.70e-03, flex 2.53e-03
+[Rank 0]   PASS: bf16_against_fp64
+[Rank 0]   4 rows of 1,024 tokens, window=1024, fwd+bwd: end to end 2.0 ms, row by row 3.8 ms
+[Rank 0]   PASS: a_sliding_batch_is_its_rows_to_the_bit
+[Rank 0]   4 rows of 2,048 tokens, window=None, fwd+bwd: end to end 7.6 ms, row by row 18.6 ms
+[Rank 0]   PASS: a_split_full_batch_is_its_rows_to_the_bit
+[Rank 0] 
+--- checks ---
+[Rank 0]   matches_eager: PASS
+[Rank 0]   matches_eager_over_several_tiles: PASS
+[Rank 0]   packed_documents_stay_apart: PASS
+[Rank 0]   mini_matches_eager: PASS
+[Rank 0]   mini_packed_documents_stay_apart: PASS
+[Rank 0]   speed_and_memory: PASS
+[Rank 0]   bf16_against_fp64: PASS
+[Rank 0]   a_sliding_batch_is_its_rows_to_the_bit: PASS
+[Rank 0]   a_split_full_batch_is_its_rows_to_the_bit: PASS
+[Rank 0] 
+RESULT: PASS
+__HALO_TEST_RESULT__ {"status": "pass", "checks": {"matches_eager": true, "matches_eager_over_several_tiles": true, "packed_documents_stay_apart": true, "mini_matches_eager": true, "mini_packed_documents_stay_apart": true, "speed_and_memory": true, "bf16_against_fp64": true, "a_sliding_batch_is_its_rows_to_the_bit": true, "a_split_full_batch_is_its_rows_to_the_bit": true}, "metrics": {}}

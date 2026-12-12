@@ -1,0 +1,29 @@
+[Rank 0]   PASS: mix_is_bit_identical[torch.float32]
+[Rank 0]   PASS: pair_matches_the_eager_form[torch.float32->torch.bfloat16-2304]
+[Rank 0]   PASS: pair_matches_the_eager_form[torch.float32->torch.bfloat16-100]
+[Rank 0]   PASS: pair_matches_the_eager_form[torch.float32->torch.float32-2304]
+[Rank 0]   PASS: pair_matches_the_eager_form[torch.float32->torch.float32-100]
+[Rank 0]   PASS: mix_is_bit_identical[torch.bfloat16]
+[Rank 0]   PASS: pair_matches_the_eager_form[torch.bfloat16->torch.bfloat16-2304]
+[Rank 0]   PASS: pair_matches_the_eager_form[torch.bfloat16->torch.bfloat16-100]
+[Rank 0]   PASS: pair_matches_the_eager_form[torch.bfloat16->torch.float32-2304]
+[Rank 0]   PASS: pair_matches_the_eager_form[torch.bfloat16->torch.float32-100]
+[Rank 0]   PASS: the_patched_gate_matches_its_eager_run
+[Rank 0]   PASS: the_switch_runs_the_eager_forms
+[Rank 0] 
+--- checks ---
+[Rank 0]   mix_is_bit_identical[torch.float32]: PASS
+[Rank 0]   pair_matches_the_eager_form[torch.float32->torch.bfloat16-2304]: PASS
+[Rank 0]   pair_matches_the_eager_form[torch.float32->torch.bfloat16-100]: PASS
+[Rank 0]   pair_matches_the_eager_form[torch.float32->torch.float32-2304]: PASS
+[Rank 0]   pair_matches_the_eager_form[torch.float32->torch.float32-100]: PASS
+[Rank 0]   mix_is_bit_identical[torch.bfloat16]: PASS
+[Rank 0]   pair_matches_the_eager_form[torch.bfloat16->torch.bfloat16-2304]: PASS
+[Rank 0]   pair_matches_the_eager_form[torch.bfloat16->torch.bfloat16-100]: PASS
+[Rank 0]   pair_matches_the_eager_form[torch.bfloat16->torch.float32-2304]: PASS
+[Rank 0]   pair_matches_the_eager_form[torch.bfloat16->torch.float32-100]: PASS
+[Rank 0]   the_patched_gate_matches_its_eager_run: PASS
+[Rank 0]   the_switch_runs_the_eager_forms: PASS
+[Rank 0] 
+RESULT: PASS
+__HALO_TEST_RESULT__ {"status": "pass", "checks": {"mix_is_bit_identical[torch.float32]": true, "pair_matches_the_eager_form[torch.float32->torch.bfloat16-2304]": true, "pair_matches_the_eager_form[torch.float32->torch.bfloat16-100]": true, "pair_matches_the_eager_form[torch.float32->torch.float32-2304]": true, "pair_matches_the_eager_form[torch.float32->torch.float32-100]": true, "mix_is_bit_identical[torch.bfloat16]": true, "pair_matches_the_eager_form[torch.bfloat16->torch.bfloat16-2304]": true, "pair_matches_the_eager_form[torch.bfloat16->torch.bfloat16-100]": true, "pair_matches_the_eager_form[torch.bfloat16->torch.float32-2304]": true, "pair_matches_the_eager_form[torch.bfloat16->torch.float32-100]": true, "the_patched_gate_matches_its_eager_run": true, "the_switch_runs_the_eager_forms": true}, "metrics": {}}

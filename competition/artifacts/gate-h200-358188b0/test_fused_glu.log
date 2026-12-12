@@ -1,0 +1,143 @@
+[Rank 0]   PASS: standard_glu_matches_eager[silu-torch.float32]
+[Rank 0]   PASS: standard_glu_matches_eager[silu-torch.bfloat16]
+[Rank 0]   PASS: fused_gate_up_layouts_match_eager[silu-torch.float32-704]
+[Rank 0]   PASS: fused_gate_up_layouts_match_eager[silu-torch.float32-2112]
+[Rank 0]   PASS: fused_gate_up_layouts_match_eager[silu-torch.float32-5]
+[Rank 0]   PASS: fused_gate_up_layouts_match_eager[silu-torch.bfloat16-704]
+[Rank 0]   PASS: fused_gate_up_layouts_match_eager[silu-torch.bfloat16-2112]
+[Rank 0]   PASS: fused_gate_up_layouts_match_eager[silu-torch.bfloat16-5]
+[Rank 0]   PASS: standard_glu_matches_eager[gelu_tanh-torch.float32]
+[Rank 0]   PASS: standard_glu_matches_eager[gelu_tanh-torch.bfloat16]
+[Rank 0]   PASS: fused_gate_up_layouts_match_eager[gelu_tanh-torch.float32-704]
+[Rank 0]   PASS: fused_gate_up_layouts_match_eager[gelu_tanh-torch.float32-2112]
+[Rank 0]   PASS: fused_gate_up_layouts_match_eager[gelu_tanh-torch.float32-5]
+[Rank 0]   PASS: fused_gate_up_layouts_match_eager[gelu_tanh-torch.bfloat16-704]
+[Rank 0]   PASS: fused_gate_up_layouts_match_eager[gelu_tanh-torch.bfloat16-2112]
+[Rank 0]   PASS: fused_gate_up_layouts_match_eager[gelu_tanh-torch.bfloat16-5]
+[Rank 0]   PASS: packed_clamped_glu_is_bit_identical_to_the_separate_halves[clamped_silu-torch.float32-1536]
+[Rank 0]   PASS: packed_clamped_glu_is_bit_identical_to_the_separate_halves[clamped_silu-torch.float32-5]
+[Rank 0]   PASS: packed_clamped_glu_is_bit_identical_to_the_separate_halves[clamped_silu-torch.bfloat16-1536]
+[Rank 0]   PASS: packed_clamped_glu_is_bit_identical_to_the_separate_halves[clamped_silu-torch.bfloat16-5]
+[Rank 0]   PASS: packed_clamped_glu_is_bit_identical_to_the_separate_halves[silu_then_clamp-torch.float32-1536]
+[Rank 0]   PASS: packed_clamped_glu_is_bit_identical_to_the_separate_halves[silu_then_clamp-torch.float32-5]
+[Rank 0]   PASS: packed_clamped_glu_is_bit_identical_to_the_separate_halves[silu_then_clamp-torch.bfloat16-1536]
+[Rank 0]   PASS: packed_clamped_glu_is_bit_identical_to_the_separate_halves[silu_then_clamp-torch.bfloat16-5]
+[Rank 0]   PASS: softcapped_glu_is_bit_identical_to_eager[torch.float32-1152]
+[Rank 0]   PASS: softcapped_glu_is_bit_identical_to_eager[torch.float32-2304]
+[Rank 0]   PASS: softcapped_glu_is_bit_identical_to_eager[torch.float32-5]
+[Rank 0]   PASS: softcapped_glu_is_bit_identical_to_eager[torch.bfloat16-1152]
+[Rank 0]   PASS: softcapped_glu_is_bit_identical_to_eager[torch.bfloat16-2304]
+[Rank 0]   PASS: softcapped_glu_is_bit_identical_to_eager[torch.bfloat16-5]
+[Rank 0]   PASS: packed_glu_keeps_leading_dims
+  gptoss n=     1 [torch.float32] limit=7.0 rel fwd/dgate/dup = ['8.3e-08', '3.5e-07', '9.8e-08']
+  gptoss n=   333 [torch.float32] limit=7.0 rel fwd/dgate/dup = ['1.0e-07', '4.1e-07', '1.2e-07']
+  gptoss n=  4096 [torch.float32] limit=7.0 rel fwd/dgate/dup = ['1.4e-07', '6.8e-07', '1.9e-07']
+  gptoss n= 65536 [torch.float32] limit=7.0 rel fwd/dgate/dup = ['1.4e-07', '8.2e-07', '2.3e-07']
+[Rank 0]   PASS: gptoss_fp32_matches_eager
+  gptoss n=   333 [torch.bfloat16] limit=7.0 rel fwd/dgate/dup = ['4.5e-03', '6.7e-03', '5.1e-03']
+  gptoss n=  4096 [torch.bfloat16] limit=7.0 rel fwd/dgate/dup = ['4.5e-03', '6.7e-03', '5.1e-03']
+  gptoss n= 65537 [torch.bfloat16] limit=7.0 rel fwd/dgate/dup = ['4.5e-03', '6.7e-03', '5.1e-03']
+[Rank 0]   PASS: gptoss_bf16_matches_eager
+  clamp_then_silu n=     1 [torch.float32] limit=7.0 rel fwd/dgate/dup = ['9.8e-08', '2.0e-07', '1.2e-07']
+  clamp_then_silu n=    17 [torch.float32] limit=7.0 rel fwd/dgate/dup = ['7.8e-08', '3.6e-07', '1.3e-07']
+  clamp_then_silu n=  4096 [torch.float32] limit=7.0 rel fwd/dgate/dup = ['1.6e-07', '5.3e-07', '2.7e-07']
+[Rank 0]   PASS: clamped_glu_matches_eager[clamp_then_silu-torch.float32]
+  clamp_then_silu n=     1 [torch.bfloat16] limit=7.0 rel fwd/dgate/dup = ['6.4e-03', '8.7e-03', '7.5e-03']
+  clamp_then_silu n=    17 [torch.bfloat16] limit=7.0 rel fwd/dgate/dup = ['5.1e-03', '5.8e-03', '1.2e-02']
+  clamp_then_silu n=  4096 [torch.bfloat16] limit=7.0 rel fwd/dgate/dup = ['5.1e-03', '1.2e-02', '1.2e-02']
+[Rank 0]   PASS: clamped_glu_matches_eager[clamp_then_silu-torch.bfloat16]
+  silu_then_clamp n=     1 [torch.float32] limit=7.0 rel fwd/dgate/dup = ['9.8e-08', '2.0e-07', '1.2e-07']
+  silu_then_clamp n=    17 [torch.float32] limit=7.0 rel fwd/dgate/dup = ['7.8e-08', '3.6e-07', '1.3e-07']
+  silu_then_clamp n=  4096 [torch.float32] limit=7.0 rel fwd/dgate/dup = ['1.6e-07', '5.3e-07', '2.7e-07']
+[Rank 0]   PASS: clamped_glu_matches_eager[silu_then_clamp-torch.float32]
+  silu_then_clamp n=     1 [torch.bfloat16] limit=7.0 rel fwd/dgate/dup = ['6.4e-03', '8.7e-03', '7.5e-03']
+  silu_then_clamp n=    17 [torch.bfloat16] limit=7.0 rel fwd/dgate/dup = ['5.1e-03', '5.8e-03', '5.9e-03']
+  silu_then_clamp n=  4096 [torch.bfloat16] limit=7.0 rel fwd/dgate/dup = ['5.1e-03', '1.2e-02', '1.2e-02']
+[Rank 0]   PASS: clamped_glu_matches_eager[silu_then_clamp-torch.bfloat16]
+  gptoss n=     5 [torch.float32] limit=10.0 rel fwd/dgate/dup = ['1.2e-07', '4.2e-07', '7.4e-08']
+  gptoss n=     7 [torch.float32] limit=10.0 rel fwd/dgate/dup = ['4.9e-08', '4.5e-07', '3.9e-08']
+  gptoss n=     3 [torch.float32] limit=10.0 rel fwd/dgate/dup = ['6.3e-08', '2.0e-07', '1.1e-07']
+  gptoss n=     4 [torch.float32] limit=10.0 rel fwd/dgate/dup = ['5.5e-08', '3.4e-07', '4.5e-08']
+  gptoss n=     9 [torch.float32] limit=10.0 rel fwd/dgate/dup = ['4.3e-08', '2.2e-07', '5.2e-08']
+  gptoss n=    10 [torch.float32] limit=10.0 rel fwd/dgate/dup = ['4.3e-08', '1.7e-07', '6.2e-08']
+  gptoss n=     6 [torch.float32] limit=0.5 rel fwd/dgate/dup = ['1.1e-07', '2.6e-07', '2.4e-07']
+  gptoss n=     6 [torch.float32] limit=7.0 rel fwd/dgate/dup = ['6.8e-08', '2.2e-07', '8.3e-08']
+[Rank 0]   PASS: clamped_glu_honours_every_bound_in_one_process[gptoss]
+  clamp_then_silu n=     5 [torch.float32] limit=10.0 rel fwd/dgate/dup = ['1.1e-07', '2.7e-07', '8.5e-08']
+  clamp_then_silu n=     7 [torch.float32] limit=10.0 rel fwd/dgate/dup = ['1.1e-07', '2.8e-07', '1.8e-07']
+  clamp_then_silu n=     3 [torch.float32] limit=10.0 rel fwd/dgate/dup = ['6.7e-08', '1.8e-07', '1.4e-07']
+  clamp_then_silu n=     4 [torch.float32] limit=10.0 rel fwd/dgate/dup = ['6.2e-08', '2.3e-07', '1.0e-07']
+  clamp_then_silu n=     9 [torch.float32] limit=10.0 rel fwd/dgate/dup = ['7.8e-08', '2.4e-07', '1.2e-07']
+  clamp_then_silu n=    10 [torch.float32] limit=10.0 rel fwd/dgate/dup = ['9.0e-08', '3.6e-07', '2.7e-07']
+  clamp_then_silu n=     6 [torch.float32] limit=0.5 rel fwd/dgate/dup = ['1.9e-07', '2.6e-07', '2.3e-07']
+  clamp_then_silu n=     6 [torch.float32] limit=7.0 rel fwd/dgate/dup = ['7.8e-08', '2.9e-07', '1.4e-07']
+[Rank 0]   PASS: clamped_glu_honours_every_bound_in_one_process[clamp_then_silu]
+  silu_then_clamp n=     5 [torch.float32] limit=10.0 rel fwd/dgate/dup = ['1.1e-07', '2.7e-07', '8.5e-08']
+  silu_then_clamp n=     7 [torch.float32] limit=10.0 rel fwd/dgate/dup = ['1.1e-07', '2.8e-07', '1.8e-07']
+  silu_then_clamp n=     3 [torch.float32] limit=10.0 rel fwd/dgate/dup = ['6.7e-08', '1.8e-07', '1.4e-07']
+  silu_then_clamp n=     4 [torch.float32] limit=10.0 rel fwd/dgate/dup = ['6.2e-08', '2.3e-07', '1.0e-07']
+  silu_then_clamp n=     9 [torch.float32] limit=10.0 rel fwd/dgate/dup = ['7.8e-08', '2.4e-07', '1.2e-07']
+  silu_then_clamp n=    10 [torch.float32] limit=10.0 rel fwd/dgate/dup = ['9.0e-08', '3.6e-07', '2.7e-07']
+  silu_then_clamp n=     6 [torch.float32] limit=0.5 rel fwd/dgate/dup = ['1.8e-07', '3.6e-07', '1.8e-07']
+  silu_then_clamp n=     6 [torch.float32] limit=7.0 rel fwd/dgate/dup = ['7.8e-08', '2.9e-07', '1.4e-07']
+[Rank 0]   PASS: clamped_glu_honours_every_bound_in_one_process[silu_then_clamp]
+[Rank 0]   PASS: clamped_glu_subgradient_at_the_bound[gptoss]
+[Rank 0]   PASS: clamped_glu_subgradient_at_the_bound[clamp_then_silu]
+[Rank 0]   PASS: clamped_glu_subgradient_at_the_bound[silu_then_clamp]
+[Rank 0]   PASS: up_plus_one_is_all_that_separates_the_two_pre_activation_variants
+[Rank 0]   PASS: one_compile_serves_every_row_count
+[Rank 0]   PASS: the_switch_runs_every_combine_eagerly_on_cuda
+  gptoss n=746000 [torch.bfloat16] limit=7.0 rel fwd/dgate/dup = ['4.5e-03', '6.7e-03', '5.1e-03']
+[Rank 0]   PASS: large_numel_int64_offset
+[Rank 0] 
+--- checks ---
+[Rank 0]   standard_glu_matches_eager[silu-torch.float32]: PASS
+[Rank 0]   standard_glu_matches_eager[silu-torch.bfloat16]: PASS
+[Rank 0]   fused_gate_up_layouts_match_eager[silu-torch.float32-704]: PASS
+[Rank 0]   fused_gate_up_layouts_match_eager[silu-torch.float32-2112]: PASS
+[Rank 0]   fused_gate_up_layouts_match_eager[silu-torch.float32-5]: PASS
+[Rank 0]   fused_gate_up_layouts_match_eager[silu-torch.bfloat16-704]: PASS
+[Rank 0]   fused_gate_up_layouts_match_eager[silu-torch.bfloat16-2112]: PASS
+[Rank 0]   fused_gate_up_layouts_match_eager[silu-torch.bfloat16-5]: PASS
+[Rank 0]   standard_glu_matches_eager[gelu_tanh-torch.float32]: PASS
+[Rank 0]   standard_glu_matches_eager[gelu_tanh-torch.bfloat16]: PASS
+[Rank 0]   fused_gate_up_layouts_match_eager[gelu_tanh-torch.float32-704]: PASS
+[Rank 0]   fused_gate_up_layouts_match_eager[gelu_tanh-torch.float32-2112]: PASS
+[Rank 0]   fused_gate_up_layouts_match_eager[gelu_tanh-torch.float32-5]: PASS
+[Rank 0]   fused_gate_up_layouts_match_eager[gelu_tanh-torch.bfloat16-704]: PASS
+[Rank 0]   fused_gate_up_layouts_match_eager[gelu_tanh-torch.bfloat16-2112]: PASS
+[Rank 0]   fused_gate_up_layouts_match_eager[gelu_tanh-torch.bfloat16-5]: PASS
+[Rank 0]   packed_clamped_glu_is_bit_identical_to_the_separate_halves[clamped_silu-torch.float32-1536]: PASS
+[Rank 0]   packed_clamped_glu_is_bit_identical_to_the_separate_halves[clamped_silu-torch.float32-5]: PASS
+[Rank 0]   packed_clamped_glu_is_bit_identical_to_the_separate_halves[clamped_silu-torch.bfloat16-1536]: PASS
+[Rank 0]   packed_clamped_glu_is_bit_identical_to_the_separate_halves[clamped_silu-torch.bfloat16-5]: PASS
+[Rank 0]   packed_clamped_glu_is_bit_identical_to_the_separate_halves[silu_then_clamp-torch.float32-1536]: PASS
+[Rank 0]   packed_clamped_glu_is_bit_identical_to_the_separate_halves[silu_then_clamp-torch.float32-5]: PASS
+[Rank 0]   packed_clamped_glu_is_bit_identical_to_the_separate_halves[silu_then_clamp-torch.bfloat16-1536]: PASS
+[Rank 0]   packed_clamped_glu_is_bit_identical_to_the_separate_halves[silu_then_clamp-torch.bfloat16-5]: PASS
+[Rank 0]   softcapped_glu_is_bit_identical_to_eager[torch.float32-1152]: PASS
+[Rank 0]   softcapped_glu_is_bit_identical_to_eager[torch.float32-2304]: PASS
+[Rank 0]   softcapped_glu_is_bit_identical_to_eager[torch.float32-5]: PASS
+[Rank 0]   softcapped_glu_is_bit_identical_to_eager[torch.bfloat16-1152]: PASS
+[Rank 0]   softcapped_glu_is_bit_identical_to_eager[torch.bfloat16-2304]: PASS
+[Rank 0]   softcapped_glu_is_bit_identical_to_eager[torch.bfloat16-5]: PASS
+[Rank 0]   packed_glu_keeps_leading_dims: PASS
+[Rank 0]   gptoss_fp32_matches_eager: PASS
+[Rank 0]   gptoss_bf16_matches_eager: PASS
+[Rank 0]   clamped_glu_matches_eager[clamp_then_silu-torch.float32]: PASS
+[Rank 0]   clamped_glu_matches_eager[clamp_then_silu-torch.bfloat16]: PASS
+[Rank 0]   clamped_glu_matches_eager[silu_then_clamp-torch.float32]: PASS
+[Rank 0]   clamped_glu_matches_eager[silu_then_clamp-torch.bfloat16]: PASS
+[Rank 0]   clamped_glu_honours_every_bound_in_one_process[gptoss]: PASS
+[Rank 0]   clamped_glu_honours_every_bound_in_one_process[clamp_then_silu]: PASS
+[Rank 0]   clamped_glu_honours_every_bound_in_one_process[silu_then_clamp]: PASS
+[Rank 0]   clamped_glu_subgradient_at_the_bound[gptoss]: PASS
+[Rank 0]   clamped_glu_subgradient_at_the_bound[clamp_then_silu]: PASS
+[Rank 0]   clamped_glu_subgradient_at_the_bound[silu_then_clamp]: PASS
+[Rank 0]   up_plus_one_is_all_that_separates_the_two_pre_activation_variants: PASS
+[Rank 0]   one_compile_serves_every_row_count: PASS
+[Rank 0]   the_switch_runs_every_combine_eagerly_on_cuda: PASS
+[Rank 0]   large_numel_int64_offset: PASS
+[Rank 0] 
+RESULT: PASS
+__HALO_TEST_RESULT__ {"status": "pass", "checks": {"standard_glu_matches_eager[silu-torch.float32]": true, "standard_glu_matches_eager[silu-torch.bfloat16]": true, "fused_gate_up_layouts_match_eager[silu-torch.float32-704]": true, "fused_gate_up_layouts_match_eager[silu-torch.float32-2112]": true, "fused_gate_up_layouts_match_eager[silu-torch.float32-5]": true, "fused_gate_up_layouts_match_eager[silu-torch.bfloat16-704]": true, "fused_gate_up_layouts_match_eager[silu-torch.bfloat16-2112]": true, "fused_gate_up_layouts_match_eager[silu-torch.bfloat16-5]": true, "standard_glu_matches_eager[gelu_tanh-torch.float32]": true, "standard_glu_matches_eager[gelu_tanh-torch.bfloat16]": true, "fused_gate_up_layouts_match_eager[gelu_tanh-torch.float32-704]": true, "fused_gate_up_layouts_match_eager[gelu_tanh-torch.float32-2112]": true, "fused_gate_up_layouts_match_eager[gelu_tanh-torch.float32-5]": true, "fused_gate_up_layouts_match_eager[gelu_tanh-torch.bfloat16-704]": true, "fused_gate_up_layouts_match_eager[gelu_tanh-torch.bfloat16-2112]": true, "fused_gate_up_layouts_match_eager[gelu_tanh-torch.bfloat16-5]": true, "packed_clamped_glu_is_bit_identical_to_the_separate_halves[clamped_silu-torch.float32-1536]": true, "packed_clamped_glu_is_bit_identical_to_the_separate_halves[clamped_silu-torch.float32-5]": true, "packed_clamped_glu_is_bit_identical_to_the_separate_halves[clamped_silu-torch.bfloat16-1536]": true, "packed_clamped_glu_is_bit_identical_to_the_separate_halves[clamped_silu-torch.bfloat16-5]": true, "packed_clamped_glu_is_bit_identical_to_the_separate_halves[silu_then_clamp-torch.float32-1536]": true, "packed_clamped_glu_is_bit_identical_to_the_separate_halves[silu_then_clamp-torch.float32-5]": true, "packed_clamped_glu_is_bit_identical_to_the_separate_halves[silu_then_clamp-torch.bfloat16-1536]": true, "packed_clamped_glu_is_bit_identical_to_the_separate_halves[silu_then_clamp-torch.bfloat16-5]": true, "softcapped_glu_is_bit_identical_to_eager[torch.float32-1152]": true, "softcapped_glu_is_bit_identical_to_eager[torch.float32-2304]": true, "softcapped_glu_is_bit_identical_to_eager[torch.float32-5]": true, "softcapped_glu_is_bit_identical_to_eager[torch.bfloat16-1152]": true, "softcapped_glu_is_bit_identical_to_eager[torch.bfloat16-2304]": true, "softcapped_glu_is_bit_identical_to_eager[torch.bfloat16-5]": true, "packed_glu_keeps_leading_dims": true, "gptoss_fp32_matches_eager": true, "gptoss_bf16_matches_eager": true, "clamped_glu_matches_eager[clamp_then_silu-torch.float32]": true, "clamped_glu_matches_eager[clamp_then_silu-torch.bfloat16]": true, "clamped_glu_matches_eager[silu_then_clamp-torch.float32]": true, "clamped_glu_matches_eager[silu_then_clamp-torch.bfloat16]": true, "clamped_glu_honours_every_bound_in_one_process[gptoss]": true, "clamped_glu_honours_every_bound_in_one_process[clamp_then_silu]": true, "clamped_glu_honours_every_bound_in_one_process[silu_then_clamp]": true, "clamped_glu_subgradient_at_the_bound[gptoss]": true, "clamped_glu_subgradient_at_the_bound[clamp_then_silu]": true, "clamped_glu_subgradient_at_the_bound[silu_then_clamp]": true, "up_plus_one_is_all_that_separates_the_two_pre_activation_variants": true, "one_compile_serves_every_row_count": true, "the_switch_runs_every_combine_eagerly_on_cuda": true, "large_numel_int64_offset": true}, "metrics": {}}

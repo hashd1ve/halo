@@ -23,15 +23,18 @@ gradient with plain stores, and a sliding layer's sinks fold into its normalizer
 
 Fused Triton kernels replace the eager chains of the per-head L2 clips and RMS norm, the sigmoid output gate, the
 static and dynamic short convolutions, the block and message attention residuals, the message gates and the softcapped
-SwiGLU. The sigmoid gate, both short convolutions and the SwiGLU match upstream bit for bit (the static taps' own
-gradient to one ulp), and the others stay within a tested distance of an fp64 reference. Every kernel but the SwiGLU's
-is warmed at load, and each has a switch back to the path it replaces (`HALO_*_KERNEL=0`, `HALO_FUSED_GLU=0`).
+SwiGLU. The sigmoid gate, both short convolutions, the message gates' mix and the SwiGLU match upstream bit for bit
+(the static taps' own gradient to one ulp). The others are tested against an fp64 reference: the band attention
+within twice FlexAttention's distance, the rest at least as close as the eager fp32 form. Every kernel but the
+SwiGLU's is warmed at load, and each has a switch back to the path it replaces (`HALO_*_KERNEL=0`,
+`HALO_FUSED_GLU=0`).
 
 ## Result
 
-Geometric mean over the reference row's points, tokens/s/GPU: 2477.7 on the base commit, 5610.5 with the change, a
-gain of 2.2643, on one H200 (Hugging Face Jobs), Inkling-2-Mini on the row's LoRA recipe, seed 42, 3 interleaved repeats per side
-after a warm-up launch, 25 steps, every loss check passing on every repeat. Per point, base to head:
+Geometric mean over the 9 points of the reference row that fit, tokens/s/GPU: 2477.7 on the base commit, 5610.5 with
+the change, a gain of 2.2643, on one H200 (Hugging Face Jobs), Inkling-2-Mini on the row's LoRA recipe, seed 42, 3
+interleaved repeats per side after a warm-up launch, 25 steps, every loss check passing on every repeat. The measured
+head is 944e682c (bdb4c62f in the public fork). Per point, base to head:
 
 - seq 1k, batch 1: 1256.2 to 1822.9
 - seq 1k, largest batch that fits (16): 2706.1 to 7880.4
@@ -50,7 +53,10 @@ after a warm-up launch, 25 steps, every loss check passing on every repeat. Per 
 python scripts/benchmarks/reference/compare.py measure inkling2-mini-sft-lora-1gpu --point 8192x1
 ```
 
-One GPU; measured on an H200; about 3 minutes a launch. `compare.py run` over the row gives every point above.
+One GPU; measured on an H200 in the image `public.ecr.aws/whitecircle/halo:hopper-1.3.0`. `compare.py run` over the
+row gives every point above. A final check on Dec 12 ran this command twice from clean clones of commit 358188b0
+(bd1db156 in the public fork) and of the base. It gave 6741.4 and 6820.6 tokens/s on the head and 2743.5 and 2744.7 on
+the base, at 82 to 201 seconds a launch.
 
 ## What it builds on
 
@@ -61,8 +67,10 @@ two-kernel backward follow its structure.
 
 32k tokens fits neither the base nor the head on a 141 GB H200, so those two points are not measured. The band kernel
 runs 16-bit inputs at head widths 64 and 128 on CUDA; fp32 and other widths keep FlexAttention, and a full layer's
-keys past the relative extent still run on FlexAttention. The 1k point is host-bound, so its gain is the smallest.
-Measured on H200 only; the kernels' tiles come from H200 sweeps.
+keys past the relative extent still run on FlexAttention. The batch-1 points at 1k and 2k gain least (1.45x and
+1.49x); at 1k the GPU idles for more than half of a step. Measured on H200 only, on this single-GPU row; no multi-GPU
+run was made. The kernels' tiles come from H200 sweeps. The SwiGLU kernel is not warmed at load in this row and
+compiles on its first call, in step 1.
 
 ## Acknowledgment
 

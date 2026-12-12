@@ -1,0 +1,73 @@
+[Rank 0]   PASS: matches_the_eager_form[0b-1q-2304-torch.float32-qgradFalse]
+[Rank 0]   PASS: matches_the_eager_form[0b-1q-2304-torch.float32-qgradTrue]
+[Rank 0]   PASS: matches_the_eager_form[0b-1q-2304-torch.bfloat16-qgradFalse]
+[Rank 0]   PASS: matches_the_eager_form[0b-1q-2304-torch.bfloat16-qgradTrue]
+[Rank 0]   PASS: matches_the_eager_form[0b-1q-100-torch.float32-qgradFalse]
+[Rank 0]   PASS: matches_the_eager_form[0b-1q-100-torch.float32-qgradTrue]
+[Rank 0]   PASS: matches_the_eager_form[0b-1q-100-torch.bfloat16-qgradFalse]
+[Rank 0]   PASS: matches_the_eager_form[0b-1q-100-torch.bfloat16-qgradTrue]
+[Rank 0]   PASS: matches_the_eager_form[1b-1q-2304-torch.float32-qgradFalse]
+[Rank 0]   PASS: matches_the_eager_form[1b-1q-2304-torch.float32-qgradTrue]
+[Rank 0]   PASS: matches_the_eager_form[1b-1q-2304-torch.bfloat16-qgradFalse]
+[Rank 0]   PASS: matches_the_eager_form[1b-1q-2304-torch.bfloat16-qgradTrue]
+[Rank 0]   PASS: matches_the_eager_form[1b-1q-100-torch.float32-qgradFalse]
+[Rank 0]   PASS: matches_the_eager_form[1b-1q-100-torch.float32-qgradTrue]
+[Rank 0]   PASS: matches_the_eager_form[1b-1q-100-torch.bfloat16-qgradFalse]
+[Rank 0]   PASS: matches_the_eager_form[1b-1q-100-torch.bfloat16-qgradTrue]
+[Rank 0]   PASS: matches_the_eager_form[2b-4q-2304-torch.float32-qgradFalse]
+[Rank 0]   PASS: matches_the_eager_form[2b-4q-2304-torch.float32-qgradTrue]
+[Rank 0]   PASS: matches_the_eager_form[2b-4q-2304-torch.bfloat16-qgradFalse]
+[Rank 0]   PASS: matches_the_eager_form[2b-4q-2304-torch.bfloat16-qgradTrue]
+[Rank 0]   PASS: matches_the_eager_form[2b-4q-100-torch.float32-qgradFalse]
+[Rank 0]   PASS: matches_the_eager_form[2b-4q-100-torch.float32-qgradTrue]
+[Rank 0]   PASS: matches_the_eager_form[2b-4q-100-torch.bfloat16-qgradFalse]
+[Rank 0]   PASS: matches_the_eager_form[2b-4q-100-torch.bfloat16-qgradTrue]
+[Rank 0]   PASS: matches_the_eager_form[3b-3q-2304-torch.float32-qgradFalse]
+[Rank 0]   PASS: matches_the_eager_form[3b-3q-2304-torch.float32-qgradTrue]
+[Rank 0]   PASS: matches_the_eager_form[3b-3q-2304-torch.bfloat16-qgradFalse]
+[Rank 0]   PASS: matches_the_eager_form[3b-3q-2304-torch.bfloat16-qgradTrue]
+[Rank 0]   PASS: matches_the_eager_form[3b-3q-100-torch.float32-qgradFalse]
+[Rank 0]   PASS: matches_the_eager_form[3b-3q-100-torch.float32-qgradTrue]
+[Rank 0]   PASS: matches_the_eager_form[3b-3q-100-torch.bfloat16-qgradFalse]
+[Rank 0]   PASS: matches_the_eager_form[3b-3q-100-torch.bfloat16-qgradTrue]
+[Rank 0]   PASS: matches_the_eager_form[4b-1q-2304-torch.float32-qgradFalse]
+[Rank 0]   PASS: matches_the_eager_form[4b-1q-2304-torch.float32-qgradTrue]
+[Rank 0]   PASS: matches_the_eager_form[4b-1q-2304-torch.bfloat16-qgradFalse]
+[Rank 0]   PASS: matches_the_eager_form[4b-1q-2304-torch.bfloat16-qgradTrue]
+[Rank 0]   PASS: matches_the_eager_form[4b-1q-100-torch.float32-qgradFalse]
+[Rank 0]   PASS: matches_the_eager_form[4b-1q-100-torch.float32-qgradTrue]
+[Rank 0]   PASS: matches_the_eager_form[4b-1q-100-torch.bfloat16-qgradFalse]
+[Rank 0]   PASS: matches_the_eager_form[4b-1q-100-torch.bfloat16-qgradTrue]
+[Rank 0]   PASS: matches_the_eager_form[8b-3q-2304-torch.float32-qgradFalse]
+[Rank 0]   PASS: matches_the_eager_form[8b-3q-2304-torch.float32-qgradTrue]
+[Rank 0]   PASS: matches_the_eager_form[8b-3q-2304-torch.bfloat16-qgradFalse]
+[Rank 0]   PASS: matches_the_eager_form[8b-3q-2304-torch.bfloat16-qgradTrue]
+[Rank 0]   PASS: matches_the_eager_form[8b-3q-100-torch.float32-qgradFalse]
+[Rank 0]   PASS: matches_the_eager_form[8b-3q-100-torch.float32-qgradTrue]
+[Rank 0]   PASS: matches_the_eager_form[8b-3q-100-torch.bfloat16-qgradFalse]
+Traceback (most recent call last):
+  File "/root/work/tests/gpu/kernels/test_block_attention_residual.py", line 162, in <module>
+    run()
+  File "/root/work/tests/common/harness.py", line 202, in wrapper
+    result = run(ctx) or {}
+             ^^^^^^^^
+  File "/root/work/tests/gpu/kernels/test_block_attention_residual.py", line 149, in run
+    record_check(
+  File "/root/work/tests/common/harness.py", line 110, in record_check
+    fn()
+  File "/root/work/tests/gpu/kernels/test_block_attention_residual.py", line 152, in <lambda>
+    lambda: check_matches_the_eager_form(blocks, queries, hidden, partial_dtype, query_grad),
+            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/root/work/tests/gpu/kernels/test_block_attention_residual.py", line 67, in check_matches_the_eager_form
+    fused = _run(block_attention_residual, *inputs, query_grad)
+            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/root/work/tests/gpu/kernels/test_block_attention_residual.py", line 43, in _run
+    (out.double() * probe.double()).sum().backward()
+  File "/usr/local/lib/python3.12/dist-packages/torch/_tensor.py", line 631, in backward
+    torch.autograd.backward(
+  File "/usr/local/lib/python3.12/dist-packages/torch/autograd/__init__.py", line 381, in backward
+    _engine_run_backward(
+  File "/usr/local/lib/python3.12/dist-packages/torch/autograd/graph.py", line 869, in _engine_run_backward
+    return Variable._execution_engine.run_backward(  # Calls into the C++ engine to run the backward pass
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+KeyboardInterrupt

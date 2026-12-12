@@ -1,0 +1,51 @@
+[Rank 0]   PASS: matches_upstream[2304-torch.float32-padded=False]
+[Rank 0]   PASS: matches_upstream[2304-torch.float32-padded=True]
+[Rank 0]   PASS: matches_upstream[2304-torch.bfloat16-padded=False]
+[Rank 0]   PASS: matches_upstream[2304-torch.bfloat16-padded=True]
+[Rank 0]   PASS: matches_upstream[1024-torch.float32-padded=False]
+[Rank 0]   PASS: matches_upstream[1024-torch.float32-padded=True]
+[Rank 0]   PASS: matches_upstream[1024-torch.bfloat16-padded=False]
+[Rank 0]   PASS: matches_upstream[1024-torch.bfloat16-padded=True]
+[Rank 0]   PASS: matches_upstream[72-torch.float32-padded=False]
+[Rank 0]   PASS: matches_upstream[72-torch.float32-padded=True]
+[Rank 0]   PASS: matches_upstream[72-torch.bfloat16-padded=False]
+[Rank 0]   PASS: matches_upstream[72-torch.bfloat16-padded=True]
+[Rank 0]   PASS: a_packed_row_is_its_documents_alone
+[Rank 0]   PASS: dynamic_matches_upstream[torch.float32-333-padded=False]
+[Rank 0]   PASS: dynamic_matches_upstream[torch.float32-333-padded=True]
+[Rank 0]   PASS: dynamic_matches_upstream[torch.float32-2-padded=False]
+[Rank 0]   PASS: dynamic_matches_upstream[torch.float32-2-padded=True]
+[Rank 0]   PASS: dynamic_matches_upstream[torch.bfloat16-333-padded=False]
+[Rank 0]   PASS: dynamic_matches_upstream[torch.bfloat16-333-padded=True]
+[Rank 0]   PASS: dynamic_matches_upstream[torch.bfloat16-2-padded=False]
+[Rank 0]   PASS: dynamic_matches_upstream[torch.bfloat16-2-padded=True]
+[Rank 0]   PASS: a_packed_dynamic_row_is_its_documents_alone
+[Rank 0]   PASS: the_switch_runs_upstream
+[Rank 0] 
+--- checks ---
+[Rank 0]   matches_upstream[2304-torch.float32-padded=False]: PASS
+[Rank 0]   matches_upstream[2304-torch.float32-padded=True]: PASS
+[Rank 0]   matches_upstream[2304-torch.bfloat16-padded=False]: PASS
+[Rank 0]   matches_upstream[2304-torch.bfloat16-padded=True]: PASS
+[Rank 0]   matches_upstream[1024-torch.float32-padded=False]: PASS
+[Rank 0]   matches_upstream[1024-torch.float32-padded=True]: PASS
+[Rank 0]   matches_upstream[1024-torch.bfloat16-padded=False]: PASS
+[Rank 0]   matches_upstream[1024-torch.bfloat16-padded=True]: PASS
+[Rank 0]   matches_upstream[72-torch.float32-padded=False]: PASS
+[Rank 0]   matches_upstream[72-torch.float32-padded=True]: PASS
+[Rank 0]   matches_upstream[72-torch.bfloat16-padded=False]: PASS
+[Rank 0]   matches_upstream[72-torch.bfloat16-padded=True]: PASS
+[Rank 0]   a_packed_row_is_its_documents_alone: PASS
+[Rank 0]   dynamic_matches_upstream[torch.float32-333-padded=False]: PASS
+[Rank 0]   dynamic_matches_upstream[torch.float32-333-padded=True]: PASS
+[Rank 0]   dynamic_matches_upstream[torch.float32-2-padded=False]: PASS
+[Rank 0]   dynamic_matches_upstream[torch.float32-2-padded=True]: PASS
+[Rank 0]   dynamic_matches_upstream[torch.bfloat16-333-padded=False]: PASS
+[Rank 0]   dynamic_matches_upstream[torch.bfloat16-333-padded=True]: PASS
+[Rank 0]   dynamic_matches_upstream[torch.bfloat16-2-padded=False]: PASS
+[Rank 0]   dynamic_matches_upstream[torch.bfloat16-2-padded=True]: PASS
+[Rank 0]   a_packed_dynamic_row_is_its_documents_alone: PASS
+[Rank 0]   the_switch_runs_upstream: PASS
+[Rank 0] 
+RESULT: PASS
+__HALO_TEST_RESULT__ {"status": "pass", "checks": {"matches_upstream[2304-torch.float32-padded=False]": true, "matches_upstream[2304-torch.float32-padded=True]": true, "matches_upstream[2304-torch.bfloat16-padded=False]": true, "matches_upstream[2304-torch.bfloat16-padded=True]": true, "matches_upstream[1024-torch.float32-padded=False]": true, "matches_upstream[1024-torch.float32-padded=True]": true, "matches_upstream[1024-torch.bfloat16-padded=False]": true, "matches_upstream[1024-torch.bfloat16-padded=True]": true, "matches_upstream[72-torch.float32-padded=False]": true, "matches_upstream[72-torch.float32-padded=True]": true, "matches_upstream[72-torch.bfloat16-padded=False]": true, "matches_upstream[72-torch.bfloat16-padded=True]": true, "a_packed_row_is_its_documents_alone": true, "dynamic_matches_upstream[torch.float32-333-padded=False]": true, "dynamic_matches_upstream[torch.float32-333-padded=True]": true, "dynamic_matches_upstream[torch.float32-2-padded=False]": true, "dynamic_matches_upstream[torch.float32-2-padded=True]": true, "dynamic_matches_upstream[torch.bfloat16-333-padded=False]": true, "dynamic_matches_upstream[torch.bfloat16-333-padded=True]": true, "dynamic_matches_upstream[torch.bfloat16-2-padded=False]": true, "dynamic_matches_upstream[torch.bfloat16-2-padded=True]": true, "a_packed_dynamic_row_is_its_documents_alone": true, "the_switch_runs_upstream": true}, "metrics": {}}
